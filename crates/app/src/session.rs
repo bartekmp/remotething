@@ -23,6 +23,7 @@ use crate::files_pane;
 use crate::forwards;
 use crate::i18n::fl;
 use crate::jump;
+use crate::key_file;
 use crate::keys;
 use crate::search;
 pub(crate) use crate::session_update::{Live, update};
@@ -404,16 +405,22 @@ impl State {
                 self.method = Method::Password(None);
                 self.load_secret(context, credential.id.clone())
             }
-            (CredentialKind::PrivateKey, Some(path)) => {
+            (CredentialKind::PrivateKey, key_file) => {
+                let path = match key_file {
+                    Some(path) => key_file::resolve(path),
+                    None => match key_file::default_key() {
+                        Some(path) => path,
+                        None => {
+                            self.stage = Stage::Ended(fl!("session-no-key-file"));
+                            return Task::none();
+                        }
+                    },
+                };
                 self.method = Method::KeyFile {
-                    path: PathBuf::from(path),
+                    path,
                     passphrase: None,
                 };
                 self.load_secret(context, credential.id.clone())
-            }
-            (CredentialKind::PrivateKey, None) => {
-                self.stage = Stage::Ended(fl!("session-no-key-file"));
-                Task::none()
             }
             (CredentialKind::Agent | CredentialKind::Interactive, _) => {
                 if self.username.is_empty() {

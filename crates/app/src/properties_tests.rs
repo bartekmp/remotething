@@ -466,3 +466,89 @@ fn a_terminal_theme_is_saved_with_the_connection_and_cleared_by_default() {
     let connection = saved.connections.iter().find(|c| c.id == "web-01").unwrap();
     assert_eq!(connection.settings.terminal_theme, None);
 }
+
+fn key_draft(user: &str, file: &str, passphrase: &str) -> Draft {
+    let mut draft = Draft::load(&store(), &web()).unwrap();
+    draft.new_kind = CredentialKind::PrivateKey;
+    draft.new_username = user.to_string();
+    draft.new_key_file = file.to_string();
+    draft.new_password = Hidden(passphrase.to_string());
+    draft
+}
+
+#[test]
+fn a_user_and_a_key_file_make_a_key_credential_with_no_secret() {
+    let original = store();
+    let saved = key_draft("ops", " ~/.ssh/id_ops ", "")
+        .apply_with_password(&original, &web())
+        .unwrap();
+
+    let credential = saved.store.credentials.last().unwrap();
+    assert_eq!(credential.kind, CredentialKind::PrivateKey);
+    assert_eq!(credential.username.as_deref(), Some("ops"));
+    assert_eq!(credential.key_file, Some(PathBuf::from("~/.ssh/id_ops")));
+    assert!(saved.secret.is_none());
+    let linked = saved.store.connections.iter().find(|c| c.id == "web-01");
+    assert_eq!(
+        linked.unwrap().settings.credential.as_deref(),
+        Some(credential.id.as_str())
+    );
+}
+
+#[test]
+fn a_user_alone_means_the_default_key() {
+    let saved = key_draft("ops", "", "")
+        .apply_with_password(&store(), &web())
+        .unwrap();
+
+    let credential = saved.store.credentials.last().unwrap();
+    assert_eq!(credential.kind, CredentialKind::PrivateKey);
+    assert_eq!(credential.key_file, None);
+}
+
+#[test]
+fn a_passphrase_is_handed_back_to_be_stored() {
+    let saved = key_draft("ops", "/keys/a", "hunter2")
+        .apply_with_password(&store(), &web())
+        .unwrap();
+
+    let (id, _) = saved.secret.unwrap();
+    assert_eq!(saved.store.credentials.last().unwrap().id, id);
+}
+
+#[test]
+fn a_key_with_nothing_typed_makes_no_credential() {
+    let saved = key_draft("", "", "")
+        .apply_with_password(&store(), &web())
+        .unwrap();
+
+    assert!(saved.store.credentials.is_empty());
+}
+
+#[test]
+fn a_key_file_left_over_from_the_key_form_is_dropped_for_a_password() {
+    let mut draft = key_draft("ops", "/keys/a", "pw");
+    draft.new_kind = CredentialKind::Password;
+
+    let saved = draft.apply_with_password(&store(), &web()).unwrap();
+
+    assert_eq!(saved.store.credentials.last().unwrap().key_file, None);
+}
+
+#[test]
+fn browsing_asks_the_window_and_the_chosen_file_fills_the_field() {
+    let mut draft = key_draft("", "", "");
+
+    assert_eq!(
+        update(&mut draft, Message::BrowseKeyPressed),
+        Some(Event::PickKeyFile)
+    );
+    update(
+        &mut draft,
+        Message::KeyFilePicked(Some(PathBuf::from("/keys/b"))),
+    );
+    assert_eq!(draft.new_key_file, "/keys/b");
+
+    update(&mut draft, Message::KeyFilePicked(None));
+    assert_eq!(draft.new_key_file, "/keys/b");
+}

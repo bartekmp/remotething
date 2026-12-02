@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.89.0 - 2026-12-02
+
+- SSH: a connection can sign in with a private key right in its properties: user name plus a key file chosen with a file picker, or the default key from `~/.ssh` when no file is given. The Credentials screen has the picker too, and `~` in key paths works.
+
 ## 0.88.1 - 2026-11-27
 
 - SSH: the command to run is started through the remote login shell, so programs on your `PATH` such as `herdr` are found (it ended with exit status 127 before).

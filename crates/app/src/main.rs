@@ -51,6 +51,7 @@ mod import_preview;
 mod input;
 mod items;
 mod jump;
+mod key_file;
 mod keys;
 mod keysym;
 mod launcher;

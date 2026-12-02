@@ -21,7 +21,7 @@ What the app asks for depends on the connection's credential:
 
 **Keyboard-interactive** is for servers that use two-factor sign-in (PAM with a one-time code). The credential needs a user name. Hidden answers are masked. It does not work for jump hosts, and there is no time limit while you type.
 
-A password typed into the tab is used for that session only. To store one, use the **Credentials** screen.
+A password typed into the tab is used for that session only. To store a login, fill it in on the connection itself (**Properties**, with no credential chosen): pick **Password** or **Private key**. For a key, give the user name and choose the key file with **Browse…**, or leave the file empty to use your default key (`~/.ssh/id_ed25519`, `id_ecdsa` or `id_rsa`, the first that exists). A passphrase is optional and goes to the keyring. A leading `~` in a key path is your home folder. The **Credentials** screen has the same fields for logins shared by several connections.
 
 If the server refuses a password, the form comes back so you can try again. If it refuses a key, the tab says so; fix the credential and press **Reconnect**.
 

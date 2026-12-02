@@ -158,12 +158,32 @@ fn a_stored_password_goes_straight_to_connecting() {
 }
 
 #[test]
-fn a_key_credential_without_a_key_file_says_what_to_fix() {
+fn a_key_credential_without_a_key_file_uses_the_default_key_or_says_what_to_fix() {
     let mut fixture = Fixture::new().with_credential(CredentialKind::PrivateKey, None);
 
     let state = fixture.start(Some("cred"));
 
-    assert!(matches!(state.stage, Stage::Ended(_)));
+    // Which of the two depends on the `~/.ssh` of the machine running the test.
+    match key_file::default_key() {
+        Some(path) => {
+            assert!(matches!(&state.method, Method::KeyFile { path: used, .. } if *used == path))
+        }
+        None => assert!(matches!(state.stage, Stage::Ended(_))),
+    }
+}
+
+#[test]
+fn a_key_file_with_a_tilde_is_looked_up_in_the_home_folder() {
+    let mut fixture =
+        Fixture::new().with_credential(CredentialKind::PrivateKey, Some("~/.ssh/id_ops"));
+
+    let state = fixture.start(Some("cred"));
+
+    let Method::KeyFile { path, .. } = &state.method else {
+        panic!("not a key file method");
+    };
+    assert!(!path.starts_with("~"));
+    assert!(path.ends_with(".ssh/id_ops"));
 }
 
 #[test]
