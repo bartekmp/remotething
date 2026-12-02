@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.89.1 - 2026-12-02
+
+- The properties panel has more room between fields and faint lines between its groups: the item, its sign-in, its options and its icon.
+
 ## 0.89.0 - 2026-12-02
 
 - SSH: a connection can sign in with a private key right in its properties: user name plus a key file chosen with a file picker, or the default key from `~/.ssh` when no file is given. The Credentials screen has the picker too, and `~` in key paths works.

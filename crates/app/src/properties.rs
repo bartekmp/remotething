@@ -22,6 +22,9 @@ use crate::tree::{Selection, protocol_label};
 /// Space kept free beside the fields for the scrollbar of the panel.
 const SCROLLBAR_ROOM: f32 = 14.0;
 
+/// Space between fields, and above and below the line between groups.
+const FIELD_GAP: f32 = 12.0;
+
 const PROTOCOLS: [ProtocolChoice; 10] = [
     ProtocolChoice(Protocol::Ssh),
     ProtocolChoice(Protocol::Sftp),
@@ -438,7 +441,8 @@ pub fn view<'a>(
     };
     let is_connection = matches!(selection, Selection::Connection(_));
 
-    let mut fields = column![].spacing(10);
+    // Groups of fields, told apart by a faint line: the item, its sign-in, its options, its icon.
+    let mut fields = column![].spacing(FIELD_GAP);
 
     fields = fields.push(labelled(
         fl!("properties-name"),
@@ -481,6 +485,7 @@ pub fn view<'a>(
         Message::ParentPicked,
     ));
     if !is_local {
+        fields = fields.push(theme::horizontal_divider());
         fields = fields.push(choice_field(
             fl!("properties-credential"),
             credential_choices(store),
@@ -497,6 +502,7 @@ pub fn view<'a>(
             &draft.jump,
             Message::JumpPicked,
         ));
+        fields = fields.push(theme::horizontal_divider());
         fields = fields.push(labelled(
             fl!("properties-forwards"),
             theme::input(&fl!("properties-forwards-hint"), &draft.forwards)
@@ -533,6 +539,10 @@ pub fn view<'a>(
         Protocol::Ssh | Protocol::Wsl | Protocol::Local
     );
     if !is_connection || has_terminal {
+        // Local shells have no options above, so the line is drawn here for them.
+        if is_local {
+            fields = fields.push(theme::horizontal_divider());
+        }
         fields = fields.push(choice_field(
             fl!("properties-terminal-theme"),
             terminal_theme_choices(terminal_themes, &draft.terminal_theme),
@@ -546,6 +556,7 @@ pub fn view<'a>(
         Selection::Folder(_) => icons::for_folder(None),
         Selection::Connection(_) => icons::for_connection(None, draft.protocol),
     };
+    fields = fields.push(theme::horizontal_divider());
     fields = fields.push(labelled(
         fl!("properties-icon"),
         icons::grid(draft.icon.as_deref(), default_icon, Message::IconPicked),
