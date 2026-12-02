@@ -1,6 +1,7 @@
 //! The panel on the right: edit the selected folder or connection.
 
 use std::fmt;
+use std::path::PathBuf;
 
 use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Element, Length};
@@ -66,8 +67,12 @@ pub struct Draft {
     /// The user name of a password typed here to be saved as a credential. Connections only.
     pub new_username: String,
     /// A password typed here; saving makes it a credential of its own, with no detour through
-    /// the credentials screen. Empty means none.
+    /// the credentials screen. Empty means none. With a key, it is the passphrase.
     pub new_password: Hidden,
+    /// How to sign in with what is typed here: a password or a private key.
+    pub new_kind: CredentialKind,
+    /// The private key file as typed. Empty means the default key in `~/.ssh`.
+    pub new_key_file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +95,11 @@ pub enum Message {
     ShellPicked(ShellChoice),
     NewUsernameChanged(String),
     NewPasswordChanged(Hidden),
+    NewKindPicked(LoginChoice),
+    NewKeyFileChanged(String),
+    BrowseKeyPressed,
+    /// The file chosen in the dialog; `None` when it was cancelled.
+    KeyFilePicked(Option<PathBuf>),
     QualityPicked(QualityChoice),
     SavePressed,
     DeletePressed,
@@ -100,6 +110,27 @@ pub enum Message {
 pub enum Event {
     Save,
     Delete,
+    /// Show the dialog that chooses a private key file.
+    PickKeyFile,
+}
+
+/// The ways to sign in that can be set up right in the connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoginChoice(CredentialKind);
+
+const LOGINS: [LoginChoice; 2] = [
+    LoginChoice(CredentialKind::Password),
+    LoginChoice(CredentialKind::PrivateKey),
+];
+
+impl fmt::Display for LoginChoice {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let label = match self.0 {
+            CredentialKind::PrivateKey => fl!("kind-private-key"),
+            _ => fl!("kind-password"),
+        };
+        formatter.write_str(&label)
+    }
 }
 
 /// An entry in a drop-down: an id, or `None` for "top level" or "inherit".
@@ -192,6 +223,8 @@ impl Draft {
             icon: icon.clone(),
             new_username: String::new(),
             new_password: Hidden(String::new()),
+            new_kind: CredentialKind::Password,
+            new_key_file: String::new(),
         }
     }
 
@@ -222,7 +255,7 @@ impl Draft {
         let local = self.local_settings()?;
 
         let mut updated = store.clone();
-        let mut password_for = None;
+        let mut login_for = None;
         match selection {
             Selection::Folder(id) => {
                 let folder = updated.folders.iter_mut().find(|folder| &folder.id == id);
@@ -249,15 +282,15 @@ impl Draft {
                     connection.icon = self.icon.clone();
                     self.write_settings(&mut connection.settings, port, &forwards);
                     connection.settings.local = local;
-                    if self.credential.is_none() && !self.new_password.0.is_empty() {
-                        password_for = Some(connection.id.clone());
+                    if self.credential.is_none() && self.has_new_login() {
+                        login_for = Some(connection.id.clone());
                     }
                 }
             }
         }
 
-        let secret = password_for
-            .and_then(|connection_id| self.add_credential(&mut updated, &connection_id));
+        let secret =
+            login_for.and_then(|connection_id| self.add_credential(&mut updated, &connection_id));
         updated.validate().map_err(|error| error.to_string())?;
         Ok(Saved {
             store: updated,
@@ -265,26 +298,45 @@ impl Draft {
         })
     }
 
-    /// Adds a credential named after the connection for the typed password, and links the
-    /// connection to it. Returns its id and the secret.
+    /// Whether something was typed that makes a credential: a password, or for a key the user,
+    /// the file or a passphrase.
+    fn has_new_login(&self) -> bool {
+        match self.new_kind {
+            CredentialKind::PrivateKey => {
+                !self.new_username.trim().is_empty()
+                    || !self.new_key_file.trim().is_empty()
+                    || !self.new_password.0.is_empty()
+            }
+            _ => !self.new_password.0.is_empty(),
+        }
+    }
+
+    /// Adds a credential named after the connection for what was typed, and links the
+    /// connection to it. Returns its id and the secret, when there is one to keep.
     fn add_credential(&self, store: &mut Store, connection_id: &str) -> Option<(String, Secret)> {
         let name = self.name.trim().to_string();
         let username = Some(self.new_username.trim().to_string()).filter(|user| !user.is_empty());
         let id = store.new_credential_id(&name);
+        let kind = self.new_kind;
+        let key_file = (kind == CredentialKind::PrivateKey)
+            .then(|| self.new_key_file.trim())
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from);
         store.credentials.push(Credential {
             id: id.clone(),
             name,
             username,
             domain: None,
-            kind: CredentialKind::Password,
-            key_file: None,
+            kind,
+            key_file,
         });
         let connection = store
             .connections
             .iter_mut()
             .find(|connection| connection.id == connection_id)?;
         connection.settings.credential = Some(id.clone());
-        Some((id, Secret::new(self.new_password.0.clone())))
+        let has_secret = !self.new_password.0.is_empty();
+        has_secret.then(|| (id, Secret::new(self.new_password.0.clone())))
     }
 
     /// What the shell fields say, or nothing when this is not a local shell.
@@ -361,6 +413,11 @@ pub fn update(draft: &mut Draft, message: Message) -> Option<Event> {
         Message::ShellPicked(choice) => draft.host = choice.0,
         Message::NewUsernameChanged(user) => draft.new_username = user,
         Message::NewPasswordChanged(password) => draft.new_password = password,
+        Message::NewKindPicked(choice) => draft.new_kind = choice.0,
+        Message::NewKeyFileChanged(path) => draft.new_key_file = path,
+        Message::BrowseKeyPressed => return Some(Event::PickKeyFile),
+        Message::KeyFilePicked(Some(path)) => draft.new_key_file = path.display().to_string(),
+        Message::KeyFilePicked(None) => {}
         Message::QualityPicked(choice) => draft.desktop_quality = choice.0,
         Message::SavePressed => return Some(Event::Save),
         Message::DeletePressed => return Some(Event::Delete),
@@ -432,7 +489,7 @@ pub fn view<'a>(
         ));
         // With no credential chosen, a password can be typed right here.
         if is_connection && draft.credential.is_none() {
-            fields = fields.push(save_password(draft));
+            fields = fields.push(save_login(draft));
         }
         fields = fields.push(choice_field(
             fl!("properties-jump"),
@@ -560,26 +617,58 @@ fn shell_fields(draft: &Draft) -> Element<'_, Message> {
     .into()
 }
 
-/// The fields for a password to be saved for this connection, so a credential need not be made first.
-fn save_password(draft: &Draft) -> Element<'_, Message> {
-    column![
+/// The fields for a login to be saved for this connection, so a credential need not be made
+/// first: a password, or a private key.
+fn save_login(draft: &Draft) -> Element<'_, Message> {
+    let is_key = draft.new_kind == CredentialKind::PrivateKey;
+    let mut fields = column![
         text(fl!("properties-save-password"))
             .size(theme::TEXT_SMALL)
             .style(theme::secondary_text),
+        theme::pick(
+            LOGINS,
+            Some(LoginChoice(draft.new_kind)),
+            Message::NewKindPicked
+        )
+        .width(Length::Fill),
         theme::input(&fl!("properties-save-password-user"), &draft.new_username)
             .on_input(Message::NewUsernameChanged),
-        theme::input(
-            &fl!("properties-save-password-secret"),
-            &draft.new_password.0
-        )
-        .secure(true)
-        .on_input(|typed| Message::NewPasswordChanged(Hidden(typed))),
-        text(fl!("properties-save-password-note"))
-            .size(theme::TEXT_SMALL)
-            .style(theme::secondary_text),
     ]
-    .spacing(4)
-    .into()
+    .spacing(4);
+    if is_key {
+        fields = fields.push(
+            row![
+                theme::input(&fl!("properties-key-file-hint"), &draft.new_key_file)
+                    .on_input(Message::NewKeyFileChanged),
+                button(text(fl!("properties-key-browse")))
+                    .style(theme::pill)
+                    .on_press(Message::BrowseKeyPressed),
+            ]
+            .spacing(6),
+        );
+    }
+    let secret_hint = if is_key {
+        fl!("properties-key-passphrase")
+    } else {
+        fl!("properties-save-password-secret")
+    };
+    let note = if is_key {
+        fl!("properties-key-note")
+    } else {
+        fl!("properties-save-password-note")
+    };
+    fields
+        .push(
+            theme::input(&secret_hint, &draft.new_password.0)
+                .secure(true)
+                .on_input(|typed| Message::NewPasswordChanged(Hidden(typed))),
+        )
+        .push(
+            text(note)
+                .size(theme::TEXT_SMALL)
+                .style(theme::secondary_text),
+        )
+        .into()
 }
 
 fn labelled<'a>(label: String, field: impl Into<Element<'a, Message>>) -> Element<'a, Message> {

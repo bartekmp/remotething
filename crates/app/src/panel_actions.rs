@@ -5,6 +5,7 @@ use iced::Task;
 
 use crate::app::{Message, State, Unlocked};
 use crate::credentials;
+use crate::file_dialog;
 use crate::i18n::fl;
 use crate::input;
 use crate::palette;
@@ -35,6 +36,11 @@ pub(crate) fn on_properties(state: &mut State, message: properties::Message) -> 
     match (properties::update(draft, message), selected) {
         (Some(properties::Event::Save), _) => return state.save_draft(),
         (Some(properties::Event::Delete), Some(item)) => state.delete(&item),
+        (Some(properties::Event::PickKeyFile), _) => {
+            return Task::perform(file_dialog::open_any(fl!("properties-key-pick")), |path| {
+                Message::Properties(properties::Message::KeyFilePicked(path))
+            });
+        }
         _ => {}
     }
     Task::none()
@@ -45,6 +51,11 @@ pub(crate) fn on_credentials(state: &mut State, message: credentials::Message) -
         Some(credentials::Event::New) => state.add_credential(),
         Some(credentials::Event::Save) => return state.save_credential(),
         Some(credentials::Event::Delete) => return state.delete_credential(),
+        Some(credentials::Event::PickKeyFile) => {
+            return Task::perform(file_dialog::open_any(fl!("properties-key-pick")), |path| {
+                Message::Credentials(credentials::Message::KeyFilePicked(path))
+            });
+        }
         None => {}
     }
     Task::none()
