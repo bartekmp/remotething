@@ -92,6 +92,7 @@ mod tabs;
 mod tabs_view;
 mod terminal;
 mod terminal_builtin;
+mod terminal_link;
 mod terminal_look;
 mod terminal_mouse;
 mod terminal_search;

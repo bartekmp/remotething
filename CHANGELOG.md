@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.90.0 - 2026-12-12
+
+- Terminal: Ctrl+click on a web address (http or https) opens it in your browser.
+
 ## 0.89.1 - 2026-12-02
 
 - The properties panel has more room between fields and faint lines between its groups: the item, its sign-in, its options and its icon.

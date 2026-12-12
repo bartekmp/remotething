@@ -213,6 +213,11 @@ impl Live {
             } => {
                 self.screen.start_selection_by(column, line, granularity);
             }
+            terminal_view::Event::LinkClicked { column, line } => {
+                if let Some(address) = self.screen.link_at(column, line) {
+                    crate::link::open(&address);
+                }
+            }
             terminal_view::Event::SelectionExtended { column, line } => {
                 self.screen.extend_selection(column, line);
             }
