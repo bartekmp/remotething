@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.90.1 - 2026-12-12
+
+- Terminal: with Ctrl held, the web address under the pointer is underlined and the cursor becomes a pointing hand.
+
 ## 0.90.0 - 2026-12-12
 
 - Terminal: Ctrl+click on a web address (http or https) opens it in your browser.

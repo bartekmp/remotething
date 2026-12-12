@@ -1,12 +1,21 @@
 //! Finding a web address in the text of a terminal line.
 
+use std::ops::Range;
+
+/// An address and the characters of the line it covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub columns: Range<usize>,
+    pub address: String,
+}
+
 /// Characters that end an address.
 fn ends_address(c: char) -> bool {
     c.is_whitespace() || c == '\0' || "<>\"'`|{}\\^".contains(c)
 }
 
 /// The `http://` or `https://` address that covers `column` of this line, when there is one.
-pub fn at(line: &[char], column: usize) -> Option<String> {
+pub fn at(line: &[char], column: usize) -> Option<Link> {
     if column >= line.len() || ends_address(line[column]) {
         return None;
     }
@@ -28,10 +37,15 @@ pub fn at(line: &[char], column: usize) -> Option<String> {
     let address: String = chars[scheme_start..].iter().collect();
     let address = trim_end(&address);
     let rest = address.split_once("://")?.1;
-    if rest.is_empty() || column - start >= scheme_start + address.chars().count() {
+    let length = address.chars().count();
+    if rest.is_empty() || column - start >= scheme_start + length {
         return None;
     }
-    Some(address.to_string())
+    let first = start + scheme_start;
+    Some(Link {
+        columns: first..first + length,
+        address: address.to_string(),
+    })
 }
 
 fn is_scheme_at(chars: &[char], at: usize) -> bool {

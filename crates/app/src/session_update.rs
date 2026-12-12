@@ -215,7 +215,7 @@ impl Live {
             }
             terminal_view::Event::LinkClicked { column, line } => {
                 if let Some(address) = self.screen.link_at(column, line) {
-                    crate::link::open(&address);
+                    crate::link::open(&address.address);
                 }
             }
             terminal_view::Event::SelectionExtended { column, line } => {
