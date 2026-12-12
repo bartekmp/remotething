@@ -226,7 +226,7 @@ impl Screen {
     }
 
     /// The web address shown at a visible position, when there is one.
-    pub fn link_at(&self, column: usize, line: usize) -> Option<String> {
+    pub fn link_at(&self, column: usize, line: usize) -> Option<crate::terminal_link::Link> {
         let point = self.grid_point(column, line);
         let row = &self.term.grid()[point.line];
         let text: Vec<char> = (0..self.columns()).map(|c| row[Column(c)].c).collect();
@@ -554,7 +554,7 @@ mod tests {
         screen.feed(b"nope\r\nsee https://example.com/x.");
 
         assert_eq!(
-            screen.link_at(10, 1).as_deref(),
+            screen.link_at(10, 1).map(|link| link.address).as_deref(),
             Some("https://example.com/x")
         );
         assert_eq!(screen.link_at(1, 0), None);
