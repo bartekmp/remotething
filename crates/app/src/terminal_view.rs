@@ -230,6 +230,8 @@ pub enum Event {
         /// By characters for a click, words for two clicks, lines for three.
         granularity: Granularity,
     },
+    /// Ctrl and a click on this character: open the address there, if any.
+    LinkClicked { column: usize, line: usize },
     /// The pointer moved to this character with the button held.
     SelectionExtended { column: usize, line: usize },
     /// The button was released.
@@ -460,8 +462,12 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
                 }
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
                     if let Some(position) = cursor.position_in(bounds) {
-                        dragging.held = true;
                         let (column, line) = cell_at(position, self.metrics);
+                        if dragging.modifiers.control() {
+                            return publish(Event::LinkClicked { column, line })
+                                .map(Action::and_capture);
+                        }
+                        dragging.held = true;
                         let now = Instant::now();
                         let count = press_count(dragging.last_click, now, column, line);
                         let granularity = match count {
