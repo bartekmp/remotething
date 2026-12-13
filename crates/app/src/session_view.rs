@@ -4,6 +4,7 @@ use iced::widget::{button, column, container, opaque, row, stack, text};
 use iced::{Element, Font, Length};
 
 use crate::challenge;
+use crate::clipboard_panel;
 use crate::credentials::Hidden;
 use crate::files_pane;
 use crate::files_view;
@@ -56,12 +57,18 @@ pub fn view<'a>(
                 .style(theme::pill)
                 .on_press(Message::SearchPressed);
             buttons = buttons.push(search_button);
+            let clips_button = button(text(state.clips.button_label()).size(theme::TEXT_SMALL))
+                .style(theme::pill)
+                .on_press(Message::Clips(clipboard_panel::Message::Toggled));
+            buttons = buttons.push(clips_button);
             if live.files.is_none() && live.connection.is_some() {
                 let browse = button(text(fl!("files-browse")).size(theme::TEXT_SMALL))
                     .style(theme::pill)
                     .on_press(Message::BrowseFilesPressed);
                 buttons = buttons.push(browse);
             }
+            // Over the terminal only, so the buttons above it stay in reach.
+            let terminal = clipboard_panel::over(terminal, &state.clips, Message::Clips);
             let toolbar = container(buttons).align_right(Length::Fill);
             let terminal: Element<'_, Message> = column![toolbar, terminal].spacing(6).into();
             let body: Element<'_, Message> = match &live.files {

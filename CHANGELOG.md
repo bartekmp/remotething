@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.91.0 - 2026-12-13
+
+- Every terminal and remote desktop tab has a Clipboard panel with the texts copied inside it, with the time, hidden until shown, and buttons to copy them or paste them back. They are kept encrypted in memory only and are gone when the tab closes.
+
 ## 0.90.1 - 2026-12-12
 
 - Terminal: with Ctrl held, the web address under the pointer is underlined and the cursor becomes a pointing hand.

@@ -488,3 +488,16 @@ properties-key-browse = Browse…
 properties-key-pick = Choose a private key
 properties-key-passphrase = Passphrase (if the key has one)
 properties-key-note = The passphrase is saved in the system keyring. A key that is in ssh-agent needs none.
+clips-open = Clipboard
+clips-open-count = Clipboard ({ $count })
+clips-title = Copied in this connection
+clips-clear = Clear
+clips-empty = Nothing copied in this connection yet.
+clips-entry = { $time } · { $count ->
+        [one] 1 character
+       *[other] { $count } characters
+    }
+clips-show = Show
+clips-hide = Hide
+clips-copy = Copy
+clips-paste = Paste

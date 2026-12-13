@@ -10,6 +10,7 @@ use remotething_secrets::Secret;
 use tokio::sync::mpsc;
 
 use crate::challenge;
+use crate::clipboard_panel;
 use crate::console_recording::Recording;
 use crate::credentials::Hidden;
 use crate::features;
@@ -183,7 +184,11 @@ impl Live {
         self.type_in(bytes);
     }
     /// Something the terminal widget reports: the mouse, a resize, scrolling or a selection.
-    fn on_terminal_event(&mut self, event: terminal_view::Event) -> Task<Message> {
+    fn on_terminal_event(
+        &mut self,
+        event: terminal_view::Event,
+        clips: &mut clipboard_panel::State,
+    ) -> Task<Message> {
         if let terminal_view::Event::Mouse(report) = event {
             if let Some(bytes) = terminal_mouse::encode(&report, self.screen.mouse_mode()) {
                 self.type_in(bytes);
@@ -227,6 +232,7 @@ impl Live {
             }
             terminal_view::Event::SelectionEnded => {
                 if let Some(text) = self.screen.selected_text() {
+                    clips.record(&text);
                     return iced::clipboard::write_primary(text);
                 }
             }
@@ -236,7 +242,7 @@ impl Live {
 
     /// Bytes the shell printed: draw them, answer what the terminal must answer, and
     /// pass on what a program copied to the clipboard.
-    fn on_output(&mut self, bytes: &[u8]) -> Task<Message> {
+    fn on_output(&mut self, bytes: &[u8], clips: &mut clipboard_panel::State) -> Task<Message> {
         self.received += bytes.len() as u64;
         self.record(|recording| recording.output(bytes));
         let replies = self.screen.feed(bytes);
@@ -252,6 +258,7 @@ impl Live {
             .take_copied()
             .into_iter()
             .map(|copied| {
+                clips.record(&copied.text);
                 if copied.primary {
                     iced::clipboard::write_primary(copied.text)
                 } else {
@@ -378,7 +385,7 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
         Message::TrustPressed => state.on_trust(context),
         Message::ReconnectPressed => state.begin(context),
         Message::Shell(ShellEvent::Output(bytes)) => match &mut state.stage {
-            Stage::Connected(live) => live.on_output(&bytes),
+            Stage::Connected(live) => live.on_output(&bytes, &mut state.clips),
             _ => Task::none(),
         },
         Message::Tick => {
@@ -461,7 +468,7 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             Task::none()
         }
         Message::Terminal(event) => match &mut state.stage {
-            Stage::Connected(live) => live.on_terminal_event(event),
+            Stage::Connected(live) => live.on_terminal_event(event, &mut state.clips),
             _ => Task::none(),
         },
         Message::Pasted(text) => {
@@ -472,6 +479,13 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             }
             Task::none()
         }
+        Message::Clips(message) => match clipboard_panel::update(&mut state.clips, message) {
+            Some(clipboard_panel::Event::Copy(text)) => iced::clipboard::write(text),
+            Some(clipboard_panel::Event::Paste(text)) => {
+                update(state, Message::Pasted(Some(text)), context)
+            }
+            None => Task::none(),
+        },
         Message::BrowseFilesPressed => {
             let Stage::Connected(live) = &mut state.stage else {
                 return Task::none();

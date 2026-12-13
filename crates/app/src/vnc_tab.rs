@@ -14,6 +14,7 @@ use remotething_secrets::Secret;
 use remotething_vnc::{Button, Error, Event, Info, Input, Session, Stats, Target};
 use tokio::sync::mpsc;
 
+use crate::clipboard_panel;
 use crate::credentials::Hidden;
 use crate::desktop_cursor::Look;
 use crate::desktop_size;
@@ -36,6 +37,8 @@ pub struct State {
     /// The SSH servers the connection is tunnelled through, in the order they are connected to.
     jumps: Vec<jump::Ready>,
     pub(crate) stage: Stage,
+    /// What was copied inside this connection, until its tab closes.
+    pub(crate) clips: clipboard_panel::State,
 }
 
 pub(crate) enum Stage {
@@ -167,6 +170,10 @@ pub enum Message {
     SendKeys(crate::send_keys::Message),
     /// The keys of a combination were held long enough.
     KeysReleased(crate::send_keys::Combo),
+    /// Something done in the panel of copied texts.
+    Clips(clipboard_panel::Message),
+    /// The server has had time to take a text from that panel: press Ctrl+V.
+    PasteReady,
     RecordPressed,
     ScreenshotPressed,
     ScreenshotSaved(Result<String, String>),
@@ -180,6 +187,7 @@ impl State {
             password: None,
             jumps: Vec::new(),
             stage: Stage::Connecting,
+            clips: clipboard_panel::State::default(),
         };
         let task = state.begin(context);
         (state, task)
@@ -568,6 +576,14 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             let Stage::Connected(live) = &mut state.stage else {
                 return Task::none();
             };
+            // The server may echo what this computer sent, which was not copied over there.
+            let is_echo = live
+                .clipboard
+                .as_deref()
+                .is_some_and(|sent| sent.replace("\r\n", "\n") == text.replace("\r\n", "\n"));
+            if !is_echo {
+                state.clips.record(&text);
+            }
             // Remembered, so the next look at the local clipboard does not send it back.
             live.clipboard = Some(text.clone());
             iced::clipboard::write(text)
@@ -665,6 +681,25 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             let Some(combo) = combo else {
                 return Task::none();
             };
+            state.press(&combo, true);
+            Task::perform(
+                async { tokio::time::sleep(crate::send_keys::HOLD).await },
+                move |()| Message::KeysReleased(combo.clone()),
+            )
+        }
+        Message::Clips(message) => match clipboard_panel::update(&mut state.clips, message) {
+            Some(clipboard_panel::Event::Copy(text)) => iced::clipboard::write(text),
+            Some(clipboard_panel::Event::Paste(text)) => {
+                state.send(Input::Clipboard(text));
+                Task::perform(
+                    async { tokio::time::sleep(clipboard_panel::SETTLE).await },
+                    |()| Message::PasteReady,
+                )
+            }
+            None => Task::none(),
+        },
+        Message::PasteReady => {
+            let combo = clipboard_panel::paste_keys();
             state.press(&combo, true);
             Task::perform(
                 async { tokio::time::sleep(crate::send_keys::HOLD).await },
