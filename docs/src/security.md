@@ -20,6 +20,10 @@ Where your passwords are, and what protects them.
 
 The app contacts a server only for the connections you open. The one exception is **Check for updates** on the About page: when you press it, the app asks `api.github.com` for the newest release number. It sends no data about you or your connections, and never checks on its own.
 
+## Copied texts
+
+The **Clipboard** panel of a connection lists what was copied inside it: in a remote desktop what the server put on the clipboard, in a terminal what you selected, copied with Ctrl+Shift+C or a program copied itself. What is only on your own clipboard is not listed. The newest 50 texts are kept until the tab closes, encrypted in memory with a key made for that tab, and never written to disk. This keeps them from being read straight out of a memory dump or swap; it does not stop a program that can read the app's memory. **Copy** puts a text on your clipboard, where a clipboard manager of your desktop may keep it.
+
 ## What the app cannot protect against
 
 - Someone who runs code as you while the app is running can read its memory and the unlocked keyring. A keyring is as strong as your desktop session.

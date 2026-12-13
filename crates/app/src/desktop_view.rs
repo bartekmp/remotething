@@ -4,6 +4,7 @@ use iced::widget::{button, column, container, mouse_area, responsive, row, senso
 use iced::{Element, Font, Length, Point, Size, Theme, mouse};
 use remotething_rdp::Button;
 
+use crate::clipboard_panel;
 use crate::credentials::Hidden;
 use crate::desktop::{Form, Live, Message, Stage, State};
 use crate::desktop_cursor;
@@ -40,6 +41,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         )),
         Stage::Connected(live) => with_status_bar(
             live,
+            &state.clips,
             &state.connection.host,
             state.connection.desktop_quality,
         ),
@@ -132,6 +134,7 @@ fn certificate_question<'a>(
 
 fn with_status_bar<'a>(
     live: &'a Live,
+    clips: &'a clipboard_panel::State,
     host: &str,
     quality: remotething_core::Quality,
 ) -> Element<'a, Message> {
@@ -152,6 +155,10 @@ fn with_status_bar<'a>(
         };
         actions.push((label, Message::RecordPressed));
     }
+    actions.push((
+        clips.button_label(),
+        Message::Clips(clipboard_panel::Message::Toggled),
+    ));
     let bar = Bar {
         summary: format!("{host} · {} × {}", live.size.0, live.size.1),
         live: live_rate(live),
@@ -167,7 +174,8 @@ fn with_status_bar<'a>(
         .on_resize(Message::AreaChanged);
     let popup =
         crate::send_keys_view::view(&live.send_keys).map(|panel| panel.map(Message::SendKeys));
-    status_bar::view_with_popup(room.into(), bar, Message::DetailsToggled, popup)
+    let body = clipboard_panel::over(room.into(), clips, Message::Clips);
+    status_bar::view_with_popup(body, bar, Message::DetailsToggled, popup)
 }
 
 fn live_rate(live: &Live) -> String {

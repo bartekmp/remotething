@@ -445,6 +445,8 @@ fn dragging_over_the_terminal_selects_text_and_ctrl_shift_c_does_not_type() {
         _ => panic!("expected a live terminal"),
     };
     assert_eq!(selected.as_deref(), Some("hello"));
+    // What was selected is in the list of copies, and copying it again adds nothing.
+    assert_eq!(state.clips.history.len(), 1);
 
     let copy = Key::Character("C".into());
     let _ = state.key(&copy, Modifiers::CTRL | Modifiers::SHIFT, Some("C"));

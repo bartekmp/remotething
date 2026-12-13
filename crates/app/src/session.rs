@@ -18,6 +18,7 @@ use remotething_remote::ssh::{
 use remotething_secrets::{KnownHosts, Secret, SecretStore};
 
 use crate::challenge;
+use crate::clipboard_panel;
 use crate::credentials::Hidden;
 use crate::files_pane;
 use crate::forwards;
@@ -53,6 +54,8 @@ pub struct State {
     pub(crate) username: String,
     pub(crate) method: Method,
     pub(crate) stage: Stage,
+    /// What was copied inside this connection, until its tab closes.
+    pub(crate) clips: clipboard_panel::State,
 }
 
 /// How to sign in, with the secret once it is known.
@@ -266,6 +269,8 @@ pub enum Message {
     Terminal(terminal_view::Event),
     TrustPressed,
     ReconnectPressed,
+    /// Something done in the panel of copied texts.
+    Clips(clipboard_panel::Message),
     Pasted(Option<String>),
     /// The "Browse files" button of a connected session.
     BrowseFilesPressed,
@@ -301,6 +306,7 @@ impl State {
             username: String::new(),
             method: Method::Password(None),
             stage: Stage::Connecting,
+            clips: clipboard_panel::State::default(),
         };
         let task = state.begin(context);
         (state, task)
@@ -634,7 +640,10 @@ impl State {
             && matches!(key, Key::Character(character) if character.eq_ignore_ascii_case("c"));
         if is_copy {
             return match live.screen.selected_text() {
-                Some(text) => iced::clipboard::write(text),
+                Some(text) => {
+                    self.clips.record(&text);
+                    iced::clipboard::write(text)
+                }
                 None => Task::none(),
             };
         }

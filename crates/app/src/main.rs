@@ -10,6 +10,7 @@ mod branding;
 mod capture_files;
 mod challenge;
 mod clipboard_actions;
+mod clipboard_panel;
 mod console_recording;
 mod credential_actions;
 mod credentials;

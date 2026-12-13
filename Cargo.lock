@@ -3063,12 +3063,14 @@ checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb-platform",
  "js-sys",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
  "wasm-bindgen",
+ "windows-link",
 ]
 
 [[package]]
@@ -3090,6 +3092,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -5130,7 +5147,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remotething"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -5140,6 +5157,7 @@ dependencies = [
  "i18n-embed-fl",
  "iced",
  "image",
+ "jiff",
  "png",
  "remotething-capture",
  "remotething-core",
@@ -5162,7 +5180,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-capture"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "jpeg-encoder",
  "png",
@@ -5172,7 +5190,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-core"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5183,7 +5201,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-files"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "async-trait",
  "nfs3_client",
@@ -5200,7 +5218,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-rdp"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "ironrdp-blocking",
  "ironrdp-cliprdr",
@@ -5222,7 +5240,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-remote"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "portable-pty",
  "rand 0.10.4",
@@ -5235,7 +5253,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-secrets"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -5251,7 +5269,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-vnc"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "remotething-secrets",
  "tempfile",
@@ -8086,7 +8104,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.90.1"
+version = "0.91.0"
 dependencies = [
  "tempfile",
 ]

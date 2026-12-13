@@ -86,6 +86,8 @@ remotething-vnc = { path = "../vnc" }
 remotething-remote = { path = "../remote" }
 # System file dialogs, through the desktop portal on Linux.
 rfd = "0.18"
+# Local clock time of clipboard entries.
+jiff = "1"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 remotething-core = { path = "../core" }
 remotething-secrets = { path = "../secrets" }
