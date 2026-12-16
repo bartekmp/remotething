@@ -181,6 +181,8 @@ pub enum Message {
     /// A tab was let go outside the main window, at this pointer position of that window; the
     /// second is where the main window is on the screen, when the desktop tells.
     DroppedOutside(u64, Point, Option<Point>),
+    /// A tab of a window of its own was let go: whether that was over the main window.
+    DroppedOnMain(iced::window::Id, u64, bool),
     /// A frame is being drawn, while something is moving.
     Frame(std::time::Instant),
     KeyPressed {
@@ -511,7 +513,10 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::PointerReleased => {
-            let dropped = crate::detached::dropped_outside(state);
+            let dropped = Task::batch([
+                crate::detached::dropped_outside(state),
+                crate::detached::dropped_on_main(state),
+            ]);
             if std::mem::take(&mut state.tree_resizing) {
                 state.save_preferences();
             }
@@ -524,6 +529,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 None => Task::none(),
             };
             return Task::batch([released, dropped]);
+        }
+        Message::DroppedOnMain(window, tab, over_main) => {
+            return crate::detached::move_back(state, window, tab, over_main);
         }
         Message::DroppedOutside(tab, pointer, origin) => {
             return crate::detached::move_out_at(state, tab, pointer, origin);

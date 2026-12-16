@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.92.4 - 2026-12-16
+
+- Drag a tab from a window of its own onto the main window to move it back.
+
 ## 0.92.3 - 2026-12-16
 
 - Opening a tab in a window of its own no longer switches the app to the light theme.
