@@ -58,6 +58,10 @@ pub struct State {
     pub(crate) split_share: Option<f32>,
     /// Whether the divider is being dragged.
     pub(crate) resizing: bool,
+    /// Whether these tabs are in a window of their own, not the main one.
+    pub(crate) detached: bool,
+    /// A tab that asked to move to another window, until the app collects it.
+    pub(crate) move_request: Option<u64>,
 }
 
 /// The smallest and largest share of a split that a pane can have.
@@ -112,6 +116,8 @@ pub enum Message {
     MenuClosePressed,
     /// "Show beside the front tab" in a tab's menu.
     MenuSplitPressed,
+    /// "Open in a new window", or "Move back to the main window", in a tab's menu.
+    MenuMovePressed,
     /// "Back to one tab" in a tab's menu.
     MenuUnsplitPressed,
     /// "Stack the panes" or "Put the panes side by side" in a tab's menu.
@@ -131,6 +137,22 @@ pub enum Message {
     Ftp(u64, ftp_tab::Message),
     /// A message of a page shown in a tab, for the window to handle.
     Page(Box<crate::app::Message>),
+}
+
+impl Message {
+    /// The tab a message is meant for, when it names one: answers of background work come
+    /// back by tab id, and the tab may have moved to another window since.
+    pub(crate) fn tab_id(&self) -> Option<u64> {
+        match self {
+            Message::Launcher(id, _)
+            | Message::Session(id, _)
+            | Message::Desktop(id, _)
+            | Message::Vnc(id, _)
+            | Message::Ftp(id, _)
+            | Message::PaneFocused(id) => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 impl State {
@@ -259,6 +281,59 @@ impl State {
     /// A typed connection the user asked to save, with the id of its tab. It is handed out once.
     pub fn take_save_request(&mut self) -> Option<(u64, QuickTarget)> {
         self.save_request.take()
+    }
+
+    /// The tab that asked to move to another window. It is handed out once.
+    pub fn take_move_request(&mut self) -> Option<u64> {
+        self.move_request.take()
+    }
+
+    /// Whether a tab with this id is here.
+    pub fn has_tab(&self, id: u64) -> bool {
+        self.index_of(id).is_some()
+    }
+
+    /// Takes a tab out without closing it, to show it in another window.
+    pub(crate) fn take_tab(&mut self, id: u64) -> Option<Tab> {
+        let index = self.index_of(id)?;
+        let was_in_front = index == self.active;
+        let tab = self.tabs.remove(index);
+        if self.split == Some(id) {
+            self.split = None;
+        }
+        if was_in_front {
+            let beside = self.split.take().and_then(|id| self.index_of(id));
+            self.active = beside.unwrap_or_else(|| index.min(self.tabs.len().saturating_sub(1)));
+        } else if self.active > index {
+            self.active -= 1;
+        }
+        self.dragged = None;
+        self.hovered = None;
+        Some(tab)
+    }
+
+    /// Puts a tab, moved from another window, at the end and brings it to the front.
+    pub(crate) fn adopt(&mut self, tab: Tab) {
+        self.tabs.push(tab);
+        self.active = self.tabs.len() - 1;
+    }
+
+    /// The tabs of a window of its own. Their ids start at `first_id`, far from the ids of the
+    /// main window, so a tab can move back without clashing.
+    pub(crate) fn for_window(first_id: u64) -> Self {
+        State {
+            next_id: first_id,
+            detached: true,
+            ..State::default()
+        }
+    }
+
+    /// Whether a tab can live in a window of its own: sessions can, pages and launchers cannot.
+    pub(crate) fn can_move(tab: &Tab) -> bool {
+        matches!(
+            tab.content,
+            Content::Session(_) | Content::Desktop(_) | Content::Vnc(_) | Content::Ftp(_)
+        )
     }
 
     /// The typed connection of a tab is now in the tree under `connection_id`.
@@ -858,6 +933,13 @@ pub fn update(
             if beside.is_some() {
                 state.split = beside;
             }
+        }
+        Message::MenuMovePressed => {
+            let tab = state.menu.take().and_then(|id| state.index_of(id));
+            state.move_request = tab
+                .map(|index| &state.tabs[index])
+                .filter(|tab| State::can_move(tab))
+                .map(|tab| tab.id);
         }
         Message::MenuUnsplitPressed => {
             state.menu = None;

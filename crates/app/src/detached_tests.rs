@@ -1,0 +1,142 @@
+//! Tests of `detached.rs`.
+
+use iced::{keyboard, window};
+
+use crate::app::{Message, State, update};
+use crate::tabs;
+
+const ONE_CONNECTION: &str = r#"
+    [[connection]]
+    id = "web-01"
+    name = "web-01"
+    protocol = "ssh"
+    host = "web-01.example.net"
+"#;
+
+/// A state with one SSH tab open in the main window.
+fn state_with_a_tab(directory: &tempfile::TempDir) -> State {
+    let path = directory.path().join("connections.toml");
+    std::fs::write(&path, ONE_CONNECTION).unwrap();
+    let store = remotething_core::Store::load(&path).unwrap();
+    let mut state = State::new(
+        path,
+        Ok(store),
+        std::sync::Arc::new(remotething_secrets::MemoryStore::new()),
+        None,
+    );
+    let _ = state.open("web-01");
+    state
+}
+
+/// Moves the only tab to a window of its own, the way its menu does.
+fn move_out(state: &mut State) -> window::Id {
+    let _ = update(state, Message::Tabs(tabs::Message::MenuRequested(0)));
+    let _ = update(state, Message::Tabs(tabs::Message::MenuMovePressed));
+    state.detached[0].id
+}
+
+#[test]
+fn a_tab_moved_out_leaves_the_main_window_and_fills_a_new_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+
+    let window = move_out(&mut state);
+
+    assert!(state.tabs.tabs.is_empty());
+    assert_eq!(state.detached.len(), 1);
+    assert_eq!(state.tabs_of(window).tabs.len(), 1);
+}
+
+#[test]
+fn moving_a_tab_back_closes_the_empty_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let window = move_out(&mut state);
+
+    let _ = update(
+        &mut state,
+        Message::Detached(window, tabs::Message::MenuRequested(0)),
+    );
+    let _ = update(
+        &mut state,
+        Message::Detached(window, tabs::Message::MenuMovePressed),
+    );
+
+    assert_eq!(state.tabs.tabs.len(), 1);
+    assert!(state.detached.is_empty());
+}
+
+#[test]
+fn closing_a_window_of_its_own_gives_its_tabs_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let window = move_out(&mut state);
+
+    let _ = update(&mut state, Message::WindowClosed(window));
+
+    assert_eq!(state.tabs.tabs.len(), 1);
+    assert!(state.detached.is_empty());
+}
+
+#[test]
+fn keys_go_to_the_tabs_of_the_window_they_were_pressed_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let window = move_out(&mut state);
+    let pressed = Message::KeyPressed {
+        key: keyboard::Key::Character("t".into()),
+        physical: keyboard::key::Physical::Unidentified(keyboard::key::NativeCode::Unidentified),
+        modifiers: keyboard::Modifiers::CTRL | keyboard::Modifiers::SHIFT,
+        text: None,
+        captured: false,
+    };
+
+    // Ctrl+Shift+T opens a new tab: in the window of its own, not in the main one.
+    let _ = update(&mut state, Message::In(window, Box::new(pressed)));
+
+    assert_eq!(state.tabs_of(window).tabs.len(), 2);
+    assert!(state.tabs.tabs.is_empty());
+}
+
+#[test]
+fn pages_and_new_tabs_stay_in_the_main_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let _ = state.tabs.open_launcher();
+    let index = state.tabs.tabs.len() - 1;
+
+    let _ = update(
+        &mut state,
+        Message::Tabs(tabs::Message::MenuRequested(index)),
+    );
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+
+    assert!(state.detached.is_empty());
+}
+
+#[test]
+fn a_window_opened_after_another_closed_gets_ids_of_its_own() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let _ = state.open("web-01");
+    // Two windows, then the first one closes.
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(0)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+    let first = state.detached[0].id;
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(0)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+    let _ = update(&mut state, Message::WindowClosed(first));
+
+    // A third window, while the second is still open.
+    let _ = state.open("web-01");
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(1)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+
+    let ids: Vec<u64> = state
+        .detached
+        .iter()
+        .map(|window| window.tabs.next_id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+}

@@ -1,0 +1,220 @@
+//! Tabs in windows of their own, to put a session on each screen.
+//!
+//! A window of its own has a `tabs::State` just like the main one. While a message of that
+//! window is handled, its tabs are swapped in as the app's tabs, so keys, the clipboard and
+//! everything else work the way they do in the main window.
+
+use iced::{Element, Size, Task, window};
+
+use crate::app::{Message, State};
+use crate::session;
+use crate::tabs;
+use crate::tabs_view;
+use crate::theme as look;
+
+/// A window that holds tabs moved out of the main one.
+pub(crate) struct Window {
+    pub(crate) id: window::Id,
+    pub(crate) tabs: tabs::State,
+}
+
+/// The size of a new window of its own.
+const SIZE: Size = Size::new(900.0, 650.0);
+
+impl State {
+    /// The tabs of the window, whether it is the main one or one of its own.
+    pub(crate) fn tabs_of(&self, id: window::Id) -> &tabs::State {
+        self.detached
+            .iter()
+            .find(|window| window.id == id)
+            .map_or(&self.tabs, |window| &window.tabs)
+    }
+
+    /// Whether a remote desktop in any window wants the local clipboard.
+    pub(crate) fn any_desktop_has_keys(&self) -> bool {
+        self.desktop_has_keys()
+            || self
+                .detached
+                .iter()
+                .any(|window| self.desktop_has_keys_in(&window.tabs))
+    }
+
+    /// Whether a recording runs in any window.
+    pub(crate) fn any_window_recording(&self) -> bool {
+        self.tabs.any_recording()
+            || self
+                .detached
+                .iter()
+                .any(|window| window.tabs.any_recording())
+    }
+}
+
+/// What a window of its own shows: its tabs, filling the window.
+pub(crate) fn view(state: &State, id: window::Id) -> Element<'_, Message> {
+    let tabs = state.tabs_of(id);
+    let content = tabs_view::view(
+        tabs,
+        &state.store,
+        &state.recent,
+        state.preferences.tab_layout,
+        state.now,
+        state,
+    )
+    .map(move |message| Message::Detached(id, message));
+    iced::widget::container(
+        iced::widget::container(content)
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .padding(look::PANEL_PADDING)
+            .style(look::panel),
+    )
+    .padding(look::GAP)
+    .into()
+}
+
+/// The title of a window of its own: the tab in front.
+pub(crate) fn title(state: &State, id: window::Id) -> Option<String> {
+    let window = state.detached.iter().find(|window| window.id == id)?;
+    let tab = window.tabs.tabs.get(window.tabs.active)?;
+    Some(tab.title.clone())
+}
+
+/// Runs `work` as if the tabs of `window` were the app's own.
+pub(crate) fn in_window(
+    state: &mut State,
+    window: window::Id,
+    work: impl FnOnce(&mut State) -> Task<Message>,
+) -> Task<Message> {
+    let Some(index) = state.detached.iter().position(|entry| entry.id == window) else {
+        return work(state);
+    };
+    std::mem::swap(&mut state.tabs, &mut state.detached[index].tabs);
+    let task = work(state);
+    std::mem::swap(&mut state.tabs, &mut state.detached[index].tabs);
+
+    // Tabs sent back to the main window arrive here, once the main tabs are back in place.
+    for tab in std::mem::take(&mut state.returning) {
+        state.tabs.adopt(tab);
+    }
+    if state.detached[index].tabs.tabs.is_empty() {
+        state.detached.remove(index);
+        return Task::batch([task, window::close(window)]);
+    }
+    task
+}
+
+/// Runs `work` in the window that has the keyboard.
+pub(crate) fn in_focused(
+    state: &mut State,
+    work: impl FnOnce(&mut State) -> Task<Message>,
+) -> Task<Message> {
+    match state.focused {
+        Some(window) => in_window(state, window, work),
+        None => work(state),
+    }
+}
+
+/// An event of a window: what is tied to the window goes to its tabs.
+pub(crate) fn on_window_message(
+    state: &mut State,
+    window: window::Id,
+    message: Message,
+) -> Task<Message> {
+    let is_detached = state.detached.iter().any(|entry| entry.id == window);
+    match message {
+        Message::WindowFocused => {
+            state.focused = Some(window);
+            Task::none()
+        }
+        // The size and place of the main window is what is remembered.
+        Message::WindowResized(_) | Message::WindowMaximized(_) if is_detached => Task::none(),
+        // Everything below is about one window's tabs.
+        Message::KeyPressed { .. } | Message::KeyReleased { .. } | Message::FileDropped(_) => {
+            in_window(state, window, |state| crate::app::update(state, message))
+        }
+        other => crate::app::update(state, other),
+    }
+}
+
+/// A message about a tab. Answers of background work come back by tab id, so they are
+/// handed to the window where the tab is now.
+pub(crate) fn route_tabs_message(state: &mut State, message: tabs::Message) -> Task<Message> {
+    let owner = message.tab_id().and_then(|id| {
+        state
+            .detached
+            .iter()
+            .find(|window| window.tabs.has_tab(id))
+            .map(|window| window.id)
+    });
+    match owner {
+        Some(window) => on_tabs_message(state, window, message),
+        None => handle_tabs_message(state, message),
+    }
+}
+
+/// A message from the tabs of a window of its own.
+pub(crate) fn on_tabs_message(
+    state: &mut State,
+    window: window::Id,
+    message: tabs::Message,
+) -> Task<Message> {
+    in_window(state, window, |state| handle_tabs_message(state, message))
+}
+
+/// Updates the tabs the app holds right now, and does what they ask the window to do.
+fn handle_tabs_message(state: &mut State, message: tabs::Message) -> Task<Message> {
+    let mut context = session::Context {
+        store: &state.store,
+        secrets: &state.secrets,
+        known_hosts: &mut state.known_hosts,
+    };
+    let mut task =
+        tabs::update(&mut state.tabs, message, &mut context, &mut state.recent).map(Message::Tabs);
+    if let Some((tab, target)) = state.tabs.take_save_request() {
+        state.save_typed_connection(tab, &target);
+    }
+    if let Some(id) = state.tabs.take_move_request() {
+        task = Task::batch([task, move_tab(state, id)]);
+    }
+    task
+}
+
+/// Moves a tab out to a window of its own, or from there back to the main window.
+fn move_tab(state: &mut State, id: u64) -> Task<Message> {
+    let Some(tab) = state.tabs.take_tab(id) else {
+        return Task::none();
+    };
+    if state.tabs.detached {
+        state.returning.push(tab);
+        return Task::none();
+    }
+    state.windows_opened += 1;
+    let number = state.windows_opened;
+    // Far from the ids of the main window, so a tab can move back without clashing.
+    let mut tabs = tabs::State::for_window(number << 32);
+    tabs.adopt(tab);
+    let mut settings = crate::window_settings(state.preferences.interface_scale, None);
+    settings.size = SIZE;
+    let (window, opened) = window::open(settings);
+    state.detached.push(Window { id: window, tabs });
+    opened.discard()
+}
+
+/// A window is gone. The main one ends the app; one of its own gives its tabs back.
+pub(crate) fn on_closed(state: &mut State, window: window::Id) -> Task<Message> {
+    if state.main_window == Some(window) {
+        return iced::exit();
+    }
+    let Some(index) = state.detached.iter().position(|entry| entry.id == window) else {
+        return Task::none();
+    };
+    let closed = state.detached.remove(index);
+    for tab in closed.tabs.tabs {
+        state.tabs.adopt(tab);
+    }
+    Task::none()
+}
+
+#[cfg(test)]
+#[path = "detached_tests.rs"]
+mod tests;

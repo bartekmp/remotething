@@ -415,10 +415,18 @@ fn the_settings_button_opens_a_tab_and_closing_it_returns() {
 fn a_theme_change_applies_at_once_and_is_saved_beside_the_connections_file() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state(&directory, ONE_CONNECTION);
-    assert!(!theme(&state).extended_palette().is_dark);
+    assert!(
+        !theme(&state, iced::window::Id::unique())
+            .extended_palette()
+            .is_dark
+    );
 
     let _ = update(&mut state, Message::SystemModeChanged(Mode::Dark));
-    assert!(theme(&state).extended_palette().is_dark);
+    assert!(
+        theme(&state, iced::window::Id::unique())
+            .extended_palette()
+            .is_dark
+    );
     let _ = update(&mut state, Message::SystemModeChanged(Mode::Light));
 
     let dark = Preferences {
@@ -432,7 +440,11 @@ fn a_theme_change_applies_at_once_and_is_saved_beside_the_connections_file() {
         None,
     )
     .with_preferences(dark.clone());
-    assert!(theme(&state_with_dark).extended_palette().is_dark);
+    assert!(
+        theme(&state_with_dark, iced::window::Id::unique())
+            .extended_palette()
+            .is_dark
+    );
 
     state.preferences = dark.clone();
     state.save_preferences();
@@ -865,7 +877,7 @@ fn zooming_the_terminal_changes_the_saved_size_within_the_limits() {
 fn the_interface_size_is_saved_and_scales_the_window() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state(&directory, "");
-    assert_eq!(scale_factor(&state), 1.0);
+    assert_eq!(scale_factor(&state, iced::window::Id::unique()), 1.0);
 
     // Picking an option is a plain preference change; it is not sent through `update`,
     // which would change the screen factor that other tests share.
@@ -876,10 +888,10 @@ fn the_interface_size_is_saved_and_scales_the_window() {
     );
     assert!(matches!(event, settings::Event::Changed));
     state.preferences = preferences;
-    assert_eq!(scale_factor(&state), 1.5);
+    assert_eq!(scale_factor(&state, iced::window::Id::unique()), 1.5);
 
     state.preferences.interface_scale = 0;
-    assert_eq!(scale_factor(&state), 0.5);
+    assert_eq!(scale_factor(&state, iced::window::Id::unique()), 0.5);
 }
 
 #[test]
@@ -1052,14 +1064,20 @@ fn follow_terminal_takes_the_terminal_colours_only_while_the_feature_is_on() {
     state.preferences.theme = preferences::ThemeChoice::FollowTerminal;
 
     // Feature off: the choice is ignored.
-    assert_ne!(theme(&state).to_string(), "Remotething Terminal");
+    assert_ne!(
+        theme(&state, iced::window::Id::unique()).to_string(),
+        "Remotething Terminal"
+    );
 
     state.preferences.features.follow_terminal_theme = true;
-    let followed = theme(&state);
+    let followed = theme(&state, iced::window::Id::unique());
     assert_eq!(followed.to_string(), "Remotething Terminal");
     assert!(followed.extended_palette().is_dark);
 
     // No terminal theme chosen: nothing to follow.
     state.preferences.terminal.theme = None;
-    assert_ne!(theme(&state).to_string(), "Remotething Terminal");
+    assert_ne!(
+        theme(&state, iced::window::Id::unique()).to_string(),
+        "Remotething Terminal"
+    );
 }

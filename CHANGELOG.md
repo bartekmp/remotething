@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.92.0 - 2026-12-16
+
+- A session tab can open in a window of its own, for another screen: right-click the tab and choose Open in a new window. Move back, or close that window, to return it to the main window.
+
 ## 0.91.1 - 2026-12-16
 
 - Terminal: Ctrl+Left and Ctrl+Right jump a word, and Shift, Alt and Ctrl work with the other arrows too.
