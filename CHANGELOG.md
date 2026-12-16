@@ -5,33 +5,15 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
-## 0.92.4 - 2026-12-16
-
-- Drag a tab from a window of its own onto the main window to move it back.
-
-## 0.92.3 - 2026-12-16
-
-- Opening a tab in a window of its own no longer switches the app to the light theme.
-
-## 0.92.2 - 2026-12-16
-
-- Terminal: text indented with tabs, as `modprobe -h` prints it, no longer shows a box at the start of each line.
-
-## 0.92.1 - 2026-12-16
-
-- Drag a session tab out of the window and let go to open it in a window of its own, where you dropped it.
-
-## 0.92.0 - 2026-12-16
-
-- A session tab can open in a window of its own, for another screen: right-click the tab and choose Open in a new window. Move back, or close that window, to return it to the main window.
-
-## 0.91.1 - 2026-12-16
-
-- Terminal: Ctrl+Left and Ctrl+Right jump a word, and Shift, Alt and Ctrl work with the other arrows too.
-
-## 0.91.0 - 2026-12-13
+## 0.93.0 - 2026-12-16
 
 - Every terminal and remote desktop tab has a Clipboard panel with the texts copied inside it, with the time, hidden until shown, and buttons to copy them or paste them back. They are kept encrypted in memory only and are gone when the tab closes.
+- Terminal: Ctrl+Left and Ctrl+Right jump a word, and Shift, Alt and Ctrl work with the other arrows too.
+- A session tab can open in a window of its own, for another screen: right-click the tab and choose Open in a new window. Move back, or close that window, to return it to the main window.
+- Drag a session tab out of the window and let go to open it in a window of its own, where you dropped it.
+- Terminal: text indented with tabs, as `modprobe -h` prints it, no longer shows a box at the start of each line.
+- Opening a tab in a window of its own no longer switches the app to the light theme.
+- Drag a tab from a window of its own onto the main window to move it back.
 
 ## 0.90.1 - 2026-12-12
 
