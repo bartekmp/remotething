@@ -686,25 +686,31 @@ struct Run {
 fn runs(cells: &[Cell]) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     for cell in cells {
-        if cell.character == ' ' && !cell.underline {
+        // The terminal keeps a Tab in the first cell it jumps over: it is blank, not a glyph.
+        let character = if cell.character == '\t' {
+            ' '
+        } else {
+            cell.character
+        };
+        if character == ' ' && !cell.underline {
             continue;
         }
         if let Some(run) = runs.last_mut()
             && run.line == cell.line
             && run.column + run.text.len() == cell.column
             && run.text.is_ascii()
-            && cell.character.is_ascii()
+            && character.is_ascii()
             && run.foreground == cell.foreground
             && run.bold == cell.bold
             && run.underline == cell.underline
         {
-            run.text.push(cell.character);
+            run.text.push(character);
             continue;
         }
         runs.push(Run {
             column: cell.column,
             line: cell.line,
-            text: cell.character.to_string(),
+            text: character.to_string(),
             foreground: cell.foreground,
             bold: cell.bold,
             underline: cell.underline,
@@ -832,6 +838,16 @@ mod tests {
 
         assert_eq!(cell_at(inside, METRICS), (2, 1));
         assert_eq!(cell_at(Point::new(-30.0, 1.0), METRICS), (0, 0));
+    }
+
+    #[test]
+    fn a_tab_is_blank_space_not_a_character_to_draw() {
+        // `modprobe -h` and many tools indent with tabs.
+        let runs = runs(&cells(b"\tmodprobe"));
+
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].text, "modprobe");
+        assert_eq!(runs[0].column, 8);
     }
 
     #[test]

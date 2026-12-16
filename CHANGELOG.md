@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.92.2 - 2026-12-16
+
+- Terminal: text indented with tabs, as `modprobe -h` prints it, no longer shows a box at the start of each line.
+
 ## 0.92.1 - 2026-12-16
 
 - Drag a session tab out of the window and let go to open it in a window of its own, where you dropped it.
