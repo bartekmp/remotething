@@ -16,6 +16,10 @@ use crate::theme as look;
 pub(crate) struct Window {
     pub(crate) id: window::Id,
     pub(crate) tabs: tabs::State,
+    /// Where the pointer is in this window, and how big the window is: a tab carried out of
+    /// it can be told from one that is only being moved inside.
+    pub(crate) pointer: Point,
+    pub(crate) size: Size,
 }
 
 /// The size of a new window of its own.
@@ -127,17 +131,81 @@ pub(crate) fn on_window_message(
             Task::none()
         }
         // The size and place of the main window is what is remembered.
-        Message::WindowResized(_) | Message::WindowMaximized(_) | Message::PointerMoved(_)
-            if is_detached =>
-        {
+        Message::WindowResized(size) if is_detached => {
+            set_window(state, window, |entry| entry.size = size);
             Task::none()
         }
+        Message::PointerMoved(position) if is_detached => {
+            set_window(state, window, |entry| entry.pointer = position);
+            Task::none()
+        }
+        Message::WindowMaximized(_) if is_detached => Task::none(),
         // Everything below is about one window's tabs.
         Message::KeyPressed { .. } | Message::KeyReleased { .. } | Message::FileDropped(_) => {
             in_window(state, window, |state| crate::app::update(state, message))
         }
         other => crate::app::update(state, other),
     }
+}
+
+fn set_window(state: &mut State, id: window::Id, change: impl FnOnce(&mut Window)) {
+    if let Some(entry) = state.detached.iter_mut().find(|entry| entry.id == id) {
+        change(entry);
+    }
+}
+
+/// A tab carried in a window of its own, if the mouse button goes up with the pointer outside
+/// that window and over the main one: it goes back. Asks where both windows are.
+pub(crate) fn dropped_on_main(state: &State) -> Task<Message> {
+    let Some(main) = state.main_window else {
+        return Task::none();
+    };
+    let main_size = state.window;
+    let tasks = state.detached.iter().filter_map(|entry| {
+        let id = entry.tabs.dragged?;
+        let carried = entry.tabs.index_of(id)?;
+        let outside = entry.pointer.x < 0.0
+            || entry.pointer.y < 0.0
+            || entry.pointer.x > entry.size.width
+            || entry.pointer.y > entry.size.height;
+        if !outside || !tabs::State::can_move(&entry.tabs.tabs[carried]) {
+            return None;
+        }
+        let (window, pointer) = (entry.id, entry.pointer);
+        Some(
+            window::position(window)
+                .and_then(move |own| {
+                    window::position(main).map(move |origin| origin.map(|origin| (own, origin)))
+                })
+                .map(move |places| {
+                    let over_main = places.is_some_and(|(own, origin)| {
+                        let x = own.x + pointer.x - origin.x;
+                        let y = own.y + pointer.y - origin.y;
+                        x >= 0.0 && y >= 0.0 && x <= main_size.width && y <= main_size.height
+                    });
+                    Message::DroppedOnMain(window, id, over_main)
+                }),
+        )
+    });
+    Task::batch(tasks)
+}
+
+/// A tab let go over the main window: back it goes, and its window closes if it was the last.
+pub(crate) fn move_back(
+    state: &mut State,
+    window: window::Id,
+    tab: u64,
+    over_main: bool,
+) -> Task<Message> {
+    if !over_main {
+        return Task::none();
+    }
+    in_window(state, window, |state| {
+        if let Some(tab) = state.tabs.take_tab(tab) {
+            state.returning.push(tab);
+        }
+        Task::none()
+    })
 }
 
 /// A message about a tab. Answers of background work come back by tab id, so they are
@@ -208,7 +276,12 @@ fn open_window(state: &mut State, tab: tabs::Tab, at: Option<Point>) -> Task<Mes
         settings.position = window::Position::Specific(at);
     }
     let (window, opened) = window::open(settings);
-    state.detached.push(Window { id: window, tabs });
+    state.detached.push(Window {
+        id: window,
+        tabs,
+        pointer: Point::ORIGIN,
+        size: SIZE,
+    });
     opened.discard()
 }
 

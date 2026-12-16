@@ -2,7 +2,7 @@
 
 use iced::{keyboard, window};
 
-use super::dropped_outside;
+use super::{dropped_on_main, dropped_outside};
 use crate::app::{Message, State, update};
 use crate::tabs;
 
@@ -184,4 +184,38 @@ fn only_a_carried_session_tab_dropped_outside_asks_for_a_window() {
     let _ = state.tabs.open_launcher();
     state.tabs.dragged = Some(state.tabs.tabs[1].id);
     assert_eq!(dropped_outside(&state).units(), 0);
+}
+
+#[test]
+fn a_tab_let_go_over_the_main_window_goes_back_and_the_empty_window_closes() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let window = move_out(&mut state);
+    let tab = state.tabs_of(window).tabs[0].id;
+
+    // Let go somewhere else: nothing happens.
+    let _ = update(&mut state, Message::DroppedOnMain(window, tab, false));
+    assert_eq!(state.detached.len(), 1);
+
+    let _ = update(&mut state, Message::DroppedOnMain(window, tab, true));
+    assert_eq!(state.tabs.tabs.len(), 1);
+    assert!(state.detached.is_empty());
+}
+
+#[test]
+fn a_tab_carried_out_of_its_window_asks_where_the_windows_are() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    move_out(&mut state);
+    state.main_window = Some(window::Id::unique());
+    state.detached[0].size = iced::Size::new(900.0, 650.0);
+    let carried = state.detached[0].tabs.tabs[0].id;
+    state.detached[0].tabs.dragged = Some(carried);
+
+    // The pointer is still inside its own window: the tab is only being moved there.
+    state.detached[0].pointer = iced::Point::new(100.0, 40.0);
+    assert_eq!(dropped_on_main(&state).units(), 0);
+
+    state.detached[0].pointer = iced::Point::new(-300.0, 40.0);
+    assert_eq!(dropped_on_main(&state).units(), 1);
 }
