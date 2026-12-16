@@ -104,6 +104,14 @@ pub struct State {
     pub(crate) size_shown: bool,
     /// Counts the resizes, so only the timer of the latest one hides the size.
     pub(crate) resize_count: u64,
+    /// The first window, which quits the app when it closes.
+    pub(crate) main_window: Option<iced::window::Id>,
+    /// The windows that hold tabs moved out of the main one.
+    pub(crate) detached: Vec<crate::detached::Window>,
+    /// The window that has the keyboard, for what is not tied to a window, such as the clipboard.
+    pub(crate) focused: Option<iced::window::Id>,
+    /// Tabs on their way from a window of their own back to the main one.
+    pub(crate) returning: Vec<tabs::Tab>,
 }
 
 /// An unlocked secret store on its way from the worker thread to the window.
@@ -193,6 +201,15 @@ pub enum Message {
     ClipboardRead(Option<String>),
     /// The local clipboard picture, if it holds one and no text.
     ClipboardPictureRead(Option<remotething_rdp::Picture>),
+    /// An event of one window. The window of a tab that was moved out gets the message
+    /// as if the tabs were the app's own.
+    In(iced::window::Id, Box<Message>),
+    /// A message of the tabs in a window of their own.
+    Detached(iced::window::Id, tabs::Message),
+    /// A window is gone.
+    WindowClosed(iced::window::Id),
+    /// The window got the keyboard.
+    WindowFocused,
     WindowResized(Size),
     /// Whether the window fills the screen, asked once it stopped changing size.
     WindowMaximized(bool),
@@ -270,6 +287,10 @@ impl State {
             window: INITIAL_WINDOW,
             size_shown: false,
             resize_count: 0,
+            main_window: None,
+            detached: Vec::new(),
+            focused: None,
+            returning: Vec::new(),
         }
     }
 
@@ -416,7 +437,12 @@ fn save(store: &Store, path: &std::path::Path) -> Result<(), String> {
 impl State {
     /// What fills the middle of the window: the tab in front, which may be a page.
     pub(crate) fn centre(&self) -> Centre {
-        match self.tabs.front_page() {
+        self.centre_in(&self.tabs)
+    }
+
+    /// Like `centre`, for the tabs of one window.
+    pub(crate) fn centre_in(&self, tabs: &tabs::State) -> Centre {
+        match tabs.front_page() {
             None => Centre::Sessions,
             Some(Page::Credentials) => Centre::Credentials,
             Some(Page::Settings) => self.settings_screen,
@@ -431,15 +457,20 @@ impl State {
 
     /// Whether keys go to a remote desktop: one is in front, and nothing else wants them.
     pub(crate) fn desktop_has_keys(&self) -> bool {
-        self.centre() == Centre::Sessions
+        self.desktop_has_keys_in(&self.tabs)
+    }
+
+    /// Like `desktop_has_keys`, for the tabs of one window.
+    pub(crate) fn desktop_has_keys_in(&self, tabs: &tabs::State) -> bool {
+        self.centre_in(tabs) == Centre::Sessions
             && self.vault.is_none()
             && self.menu.is_none()
             && self.removal.is_none()
             && !self.properties_open
             && !self.tree.is_busy()
-            && !self.tabs.has_question()
-            && self.tabs.front_is_desktop()
-            && !self.tabs.front_creates_keys()
+            && !tabs.has_question()
+            && tabs.front_is_desktop()
+            && !tabs.front_creates_keys()
     }
 }
 
@@ -478,6 +509,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
                 state.save_preferences();
             }
             state.tabs.release(state.preferences.animations);
+            for window in &mut state.detached {
+                window.tabs.release(state.preferences.animations);
+            }
             if let Some(event) = state.tree.release() {
                 return tree_actions::on_tree_event(state, event);
             }
@@ -499,15 +533,37 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::TreeResizeStarted => state.tree_resizing = true,
-        Message::RecordTick => state.tabs.record_tick(),
+        Message::RecordTick => {
+            state.tabs.record_tick();
+            for window in &mut state.detached {
+                window.tabs.record_tick();
+            }
+        }
         Message::ClipboardTick => return clipboard_actions::on_tick(),
         Message::ClipboardFilesRead(files) => {
-            return clipboard_actions::on_files_read(state, files);
+            return crate::detached::in_focused(state, |state| {
+                clipboard_actions::on_files_read(state, files)
+            });
         }
-        Message::ClipboardRead(text) => return clipboard_actions::on_text_read(state, text),
+        Message::ClipboardRead(text) => {
+            return crate::detached::in_focused(state, |state| {
+                clipboard_actions::on_text_read(state, text)
+            });
+        }
         Message::ClipboardPictureRead(picture) => {
-            clipboard_actions::on_picture_read(state, picture)
+            return crate::detached::in_focused(state, |state| {
+                clipboard_actions::on_picture_read(state, picture);
+                Task::none()
+            });
         }
+        Message::In(window, message) => {
+            return crate::detached::on_window_message(state, window, *message);
+        }
+        Message::Detached(window, message) => {
+            return crate::detached::on_tabs_message(state, window, message);
+        }
+        Message::WindowClosed(window) => return crate::detached::on_closed(state, window),
+        Message::WindowFocused => {}
         Message::WindowResized(size) => return window_actions::on_resized(state, size),
         Message::ResizeSettled(count) => return window_actions::on_resize_settled(state, count),
         Message::WindowMaximized(maximized) => state.remember_window(maximized),
@@ -515,6 +571,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::ScaleChanged(scale) => {
             display::set_scale(scale);
             state.tabs.rescale_desktops();
+            for window in &mut state.detached {
+                window.tabs.rescale_desktops();
+            }
         }
         Message::KeyReleased { key, physical } => {
             if state.desktop_has_keys() {
@@ -543,19 +602,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         )) => state.zoom_terminal(steps),
         // A message of a page that lives in a tab is the window's own.
         Message::Tabs(tabs::Message::Page(message)) => return update(state, *message),
-        Message::Tabs(message) => {
-            let mut context = session::Context {
-                store: &state.store,
-                secrets: &state.secrets,
-                known_hosts: &mut state.known_hosts,
-            };
-            let task = tabs::update(&mut state.tabs, message, &mut context, &mut state.recent)
-                .map(Message::Tabs);
-            if let Some((tab, target)) = state.tabs.take_save_request() {
-                state.save_typed_connection(tab, &target);
-            }
-            return task;
-        }
+        Message::Tabs(message) => return crate::detached::route_tabs_message(state, message),
         Message::Shortcuts(crate::shortcuts::Message::Dismissed) => state.shortcuts_open = false,
         Message::Palette(message) => return panel_actions::on_palette(state, message),
         Message::Properties(message) => return panel_actions::on_properties(state, message),
@@ -591,17 +638,22 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
     Task::none()
 }
 
-pub fn title(_state: &State) -> String {
-    fl!("app-title")
+pub fn title(state: &State, window: iced::window::Id) -> String {
+    crate::detached::title(state, window).unwrap_or_else(|| fl!("app-title"))
 }
 
 /// How much bigger than normal the window is drawn.
-pub fn scale_factor(state: &State) -> f32 {
+pub fn scale_factor(state: &State, _window: iced::window::Id) -> f32 {
     f32::from(state.preferences.interface_scale.clamp(50, 300)) / 100.0
 }
 
 /// The chosen theme, or the one matching the desktop for "follow the system".
-pub fn theme(state: &State) -> Theme {
+pub fn theme(state: &State, _window: iced::window::Id) -> Theme {
+    current_theme(state)
+}
+
+/// The theme every window uses.
+pub(crate) fn current_theme(state: &State) -> Theme {
     let high_contrast = state.preferences.high_contrast;
     let choice = state.preferences.theme;
     let scheme = match choice {
@@ -636,13 +688,13 @@ fn terminal_scheme(state: &State) -> Option<look::Scheme> {
 /// Keeps the theme in step when the desktop switches between light and dark.
 pub fn subscription(state: &State) -> Subscription<Message> {
     // The clipboard is only looked at while a remote desktop is in front.
-    let clipboard = if state.desktop_has_keys() {
+    let clipboard = if state.any_desktop_has_keys() {
         iced::time::every(CLIPBOARD_EVERY).map(|_| Message::ClipboardTick)
     } else {
         Subscription::none()
     };
     // Recordings keep going whichever tab is in front.
-    let recording = if state.tabs.any_recording() {
+    let recording = if state.any_window_recording() {
         iced::time::every(video_recording::TICK).map(|_| Message::RecordTick)
     } else {
         Subscription::none()
@@ -657,6 +709,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
         frames,
         iced::system::theme_changes().map(Message::SystemModeChanged),
         iced::event::listen_with(input::window_event),
+        iced::window::close_events().map(Message::WindowClosed),
         clipboard,
         recording,
     ])

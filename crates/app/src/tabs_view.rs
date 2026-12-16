@@ -137,6 +137,7 @@ fn view_sized<'a>(
             position,
             split,
             state.split_stacked,
+            state.detached,
         ));
     }
     if let Some(tab) = state.confirming_close.and_then(|id| state.index_of(id)) {
@@ -368,7 +369,14 @@ enum SplitItem {
 }
 
 /// The right-click menu of a tab, under the tab, with a catcher for clicks outside it.
-fn tab_menu(tab: &Tab, position: Point, split: SplitItem, stacked: bool) -> Element<'_, Message> {
+fn tab_menu(
+    tab: &Tab,
+    position: Point,
+    split: SplitItem,
+    stacked: bool,
+    detached: bool,
+) -> Element<'_, Message> {
+    let movable = crate::tabs::State::can_move(tab);
     let item = |label: String, message: Message| {
         button(text(label))
             .width(Length::Fill)
@@ -397,6 +405,14 @@ fn tab_menu(tab: &Tab, position: Point, split: SplitItem, stacked: bool) -> Elem
                 ));
         }
         SplitItem::Nothing => {}
+    }
+    if movable {
+        let label = if detached {
+            fl!("tabs-menu-move-back")
+        } else {
+            fl!("tabs-menu-move-out")
+        };
+        items = items.push(item(label, Message::MenuMovePressed));
     }
     items = items.push(item(fl!("tabs-menu-close"), Message::MenuClosePressed));
     let panel = container(items)
