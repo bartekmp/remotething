@@ -188,7 +188,8 @@ fn move_tab(state: &mut State, id: u64) -> Task<Message> {
         state.returning.push(tab);
         return Task::none();
     }
-    let number = state.detached.len() as u64 + 1;
+    state.windows_opened += 1;
+    let number = state.windows_opened;
     // Far from the ids of the main window, so a tab can move back without clashing.
     let mut tabs = tabs::State::for_window(number << 32);
     tabs.adopt(tab);

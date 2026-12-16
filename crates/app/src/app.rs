@@ -108,6 +108,8 @@ pub struct State {
     pub(crate) main_window: Option<iced::window::Id>,
     /// The windows that hold tabs moved out of the main one.
     pub(crate) detached: Vec<crate::detached::Window>,
+    /// How many windows of their own were opened. Never goes down, so no two get the same ids.
+    pub(crate) windows_opened: u64,
     /// The window that has the keyboard, for what is not tied to a window, such as the clipboard.
     pub(crate) focused: Option<iced::window::Id>,
     /// Tabs on their way from a window of their own back to the main one.
@@ -289,6 +291,7 @@ impl State {
             resize_count: 0,
             main_window: None,
             detached: Vec::new(),
+            windows_opened: 0,
             focused: None,
             returning: Vec::new(),
         }

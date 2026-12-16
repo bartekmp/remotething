@@ -113,3 +113,30 @@ fn pages_and_new_tabs_stay_in_the_main_window() {
 
     assert!(state.detached.is_empty());
 }
+
+#[test]
+fn a_window_opened_after_another_closed_gets_ids_of_its_own() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let _ = state.open("web-01");
+    // Two windows, then the first one closes.
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(0)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+    let first = state.detached[0].id;
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(0)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+    let _ = update(&mut state, Message::WindowClosed(first));
+
+    // A third window, while the second is still open.
+    let _ = state.open("web-01");
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuRequested(1)));
+    let _ = update(&mut state, Message::Tabs(tabs::Message::MenuMovePressed));
+
+    let ids: Vec<u64> = state
+        .detached
+        .iter()
+        .map(|window| window.tabs.next_id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+}
