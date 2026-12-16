@@ -620,6 +620,9 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::Properties(message) => return panel_actions::on_properties(state, message),
         Message::Credentials(message) => return panel_actions::on_credentials(state, message),
         Message::Vault(message) => return panel_actions::on_vault(state, message),
+        // A new window, which has no theme of its own on some desktops, reports "none": that is
+        // not the desktop going light, so the mode stays.
+        Message::SystemModeChanged(Mode::None) => {}
         Message::SystemModeChanged(mode) => state.system_mode = mode,
         Message::TreeCollapseToggled => {
             state.preferences.tree_collapsed = !state.preferences.tree_collapsed;

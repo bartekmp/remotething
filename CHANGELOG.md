@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.92.3 - 2026-12-16
+
+- Opening a tab in a window of its own no longer switches the app to the light theme.
+
 ## 0.92.2 - 2026-12-16
 
 - Terminal: text indented with tabs, as `modprobe -h` prints it, no longer shows a box at the start of each line.

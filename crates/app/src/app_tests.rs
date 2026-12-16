@@ -1081,3 +1081,19 @@ fn follow_terminal_takes_the_terminal_colours_only_while_the_feature_is_on() {
         "Remotething Terminal"
     );
 }
+
+#[test]
+fn a_report_of_no_theme_keeps_the_desktop_mode() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory, "");
+    let _ = update(&mut state, Message::SystemModeChanged(Mode::Dark));
+
+    // Opening a window of its own reports no theme.
+    let _ = update(&mut state, Message::SystemModeChanged(Mode::None));
+
+    assert!(
+        theme(&state, iced::window::Id::unique())
+            .extended_palette()
+            .is_dark
+    );
+}
