@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.91.1 - 2026-12-16
+
+- Terminal: Ctrl+Left and Ctrl+Right jump a word, and Shift, Alt and Ctrl work with the other arrows too.
+
 ## 0.91.0 - 2026-12-13
 
 - Every terminal and remote desktop tab has a Clipboard panel with the texts copied inside it, with the time, hidden until shown, and buttons to copy them or paste them back. They are kept encrypted in memory only and are gone when the tab closes.

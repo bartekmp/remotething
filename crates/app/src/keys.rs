@@ -14,6 +14,12 @@ pub fn to_bytes(
     application_cursor: bool,
 ) -> Option<Vec<u8>> {
     if let Key::Named(named) = key
+        && let Some(bytes) = modified_arrow(*named, modifiers)
+    {
+        return Some(bytes.into_bytes());
+    }
+
+    if let Key::Named(named) = key
         && let Some(bytes) = named_key(*named, application_cursor)
     {
         return Some(bytes.to_vec());
@@ -45,6 +51,30 @@ pub fn wheel_arrows(lines: i32, application_cursor: bool) -> Vec<u8> {
         (false, true) => b"\x1bOB",
     };
     key.repeat(lines.unsigned_abs() as usize)
+}
+
+/// An arrow pressed with Shift, Alt or Ctrl, as xterm sends it: `Esc [ 1 ; <modifier> <letter>`.
+/// Shells and editors read Ctrl+Left and Ctrl+Right as "a word back" and "a word forward".
+fn modified_arrow(named: Named, modifiers: Modifiers) -> Option<String> {
+    let letter = match named {
+        Named::ArrowUp => 'A',
+        Named::ArrowDown => 'B',
+        Named::ArrowRight => 'C',
+        Named::ArrowLeft => 'D',
+        _ => return None,
+    };
+    // The modifier is one more than the sum of Shift 1, Alt 2 and Ctrl 4.
+    let mut modifier = 1;
+    if modifiers.shift() {
+        modifier += 1;
+    }
+    if modifiers.alt() {
+        modifier += 2;
+    }
+    if modifiers.control() {
+        modifier += 4;
+    }
+    (modifier > 1).then(|| format!("\x1b[1;{modifier}{letter}"))
 }
 
 fn named_key(named: Named, application_cursor: bool) -> Option<&'static [u8]> {
@@ -162,6 +192,40 @@ mod tests {
         assert_eq!(
             to_bytes(&up, Modifiers::empty(), None, true),
             Some(b"\x1bOA".to_vec())
+        );
+    }
+
+    #[test]
+    fn ctrl_with_left_or_right_jumps_a_word() {
+        let left = Key::Named(Named::ArrowLeft);
+        let right = Key::Named(Named::ArrowRight);
+
+        // Application cursor mode does not change the modified form.
+        assert_eq!(
+            to_bytes(&left, Modifiers::CTRL, None, true),
+            Some(b"\x1b[1;5D".to_vec())
+        );
+        assert_eq!(
+            to_bytes(&right, Modifiers::CTRL, None, false),
+            Some(b"\x1b[1;5C".to_vec())
+        );
+    }
+
+    #[test]
+    fn arrows_carry_every_modifier() {
+        let left = Key::Named(Named::ArrowLeft);
+
+        assert_eq!(
+            to_bytes(&left, Modifiers::SHIFT, None, false),
+            Some(b"\x1b[1;2D".to_vec())
+        );
+        assert_eq!(
+            to_bytes(&left, Modifiers::ALT, None, false),
+            Some(b"\x1b[1;3D".to_vec())
+        );
+        assert_eq!(
+            to_bytes(&left, Modifiers::CTRL | Modifiers::SHIFT, None, false),
+            Some(b"\x1b[1;6D".to_vec())
         );
     }
 
