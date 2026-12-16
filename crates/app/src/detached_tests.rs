@@ -206,7 +206,7 @@ fn a_tab_let_go_over_the_main_window_goes_back_and_the_empty_window_closes() {
 fn a_tab_carried_out_of_its_window_asks_where_the_windows_are() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state_with_a_tab(&directory);
-    let window = move_out(&mut state);
+    move_out(&mut state);
     state.main_window = Some(window::Id::unique());
     state.detached[0].size = iced::Size::new(900.0, 650.0);
     let carried = state.detached[0].tabs.tabs[0].id;
