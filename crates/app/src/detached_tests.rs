@@ -2,6 +2,7 @@
 
 use iced::{keyboard, window};
 
+use super::dropped_outside;
 use crate::app::{Message, State, update};
 use crate::tabs;
 
@@ -139,4 +140,48 @@ fn a_window_opened_after_another_closed_gets_ids_of_its_own() {
         .collect();
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn a_tab_let_go_outside_the_main_window_opens_a_window_where_it_was_dropped() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    let id = state.tabs.tabs[0].id;
+
+    let _ = update(
+        &mut state,
+        Message::DroppedOutside(
+            id,
+            iced::Point::new(1300.0, 200.0),
+            Some(iced::Point::ORIGIN),
+        ),
+    );
+
+    assert!(state.tabs.tabs.is_empty());
+    assert_eq!(state.detached.len(), 1);
+}
+
+#[test]
+fn only_a_carried_session_tab_dropped_outside_asks_for_a_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_with_a_tab(&directory);
+    state.main_window = Some(window::Id::unique());
+    state.window = iced::Size::new(1000.0, 700.0);
+    state.pointer = iced::Point::new(1200.0, 100.0);
+
+    // Nothing is carried.
+    assert_eq!(dropped_outside(&state).units(), 0);
+
+    state.tabs.dragged = Some(state.tabs.tabs[0].id);
+    assert_eq!(dropped_outside(&state).units(), 1);
+
+    // The pointer is inside the window.
+    state.pointer = iced::Point::new(500.0, 100.0);
+    assert_eq!(dropped_outside(&state).units(), 0);
+
+    // A new tab page cannot move.
+    state.pointer = iced::Point::new(1200.0, 100.0);
+    let _ = state.tabs.open_launcher();
+    state.tabs.dragged = Some(state.tabs.tabs[1].id);
+    assert_eq!(dropped_outside(&state).units(), 0);
 }

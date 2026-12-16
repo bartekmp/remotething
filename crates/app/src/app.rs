@@ -178,6 +178,9 @@ pub enum Message {
     PointerMoved(Point),
     /// The left mouse button went up, anywhere in the window.
     PointerReleased,
+    /// A tab was let go outside the main window, at this pointer position of that window; the
+    /// second is where the main window is on the screen, when the desktop tells.
+    DroppedOutside(u64, Point, Option<Point>),
     /// A frame is being drawn, while something is moving.
     Frame(std::time::Instant),
     KeyPressed {
@@ -508,6 +511,7 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             }
         }
         Message::PointerReleased => {
+            let dropped = crate::detached::dropped_outside(state);
             if std::mem::take(&mut state.tree_resizing) {
                 state.save_preferences();
             }
@@ -515,9 +519,14 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             for window in &mut state.detached {
                 window.tabs.release(state.preferences.animations);
             }
-            if let Some(event) = state.tree.release() {
-                return tree_actions::on_tree_event(state, event);
-            }
+            let released = match state.tree.release() {
+                Some(event) => tree_actions::on_tree_event(state, event),
+                None => Task::none(),
+            };
+            return Task::batch([released, dropped]);
+        }
+        Message::DroppedOutside(tab, pointer, origin) => {
+            return crate::detached::move_out_at(state, tab, pointer, origin);
         }
         Message::Menu(message) => return tree_actions::on_menu(state, message),
         Message::FolderPicked(kind, Some(folder)) => {

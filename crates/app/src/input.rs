@@ -323,7 +323,7 @@ pub(crate) fn window_event(
     let message = translate(event, status)?;
     // Pointer moves and releases are about the whole app; the rest is about one window.
     Some(match message {
-        Message::PointerMoved(_) | Message::PointerReleased | Message::ScaleChanged(_) => message,
+        Message::PointerReleased | Message::ScaleChanged(_) => message,
         other => Message::In(window, Box::new(other)),
     })
 }

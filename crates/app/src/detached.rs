@@ -4,7 +4,7 @@
 //! window is handled, its tabs are swapped in as the app's tabs, so keys, the clipboard and
 //! everything else work the way they do in the main window.
 
-use iced::{Element, Size, Task, window};
+use iced::{Element, Point, Size, Task, window};
 
 use crate::app::{Message, State};
 use crate::session;
@@ -127,7 +127,11 @@ pub(crate) fn on_window_message(
             Task::none()
         }
         // The size and place of the main window is what is remembered.
-        Message::WindowResized(_) | Message::WindowMaximized(_) if is_detached => Task::none(),
+        Message::WindowResized(_) | Message::WindowMaximized(_) | Message::PointerMoved(_)
+            if is_detached =>
+        {
+            Task::none()
+        }
         // Everything below is about one window's tabs.
         Message::KeyPressed { .. } | Message::KeyReleased { .. } | Message::FileDropped(_) => {
             in_window(state, window, |state| crate::app::update(state, message))
@@ -188,6 +192,11 @@ fn move_tab(state: &mut State, id: u64) -> Task<Message> {
         state.returning.push(tab);
         return Task::none();
     }
+    open_window(state, tab, None)
+}
+
+/// Puts a tab in a new window of its own, at a place on the screen when one is known.
+fn open_window(state: &mut State, tab: tabs::Tab, at: Option<Point>) -> Task<Message> {
     state.windows_opened += 1;
     let number = state.windows_opened;
     // Far from the ids of the main window, so a tab can move back without clashing.
@@ -195,9 +204,49 @@ fn move_tab(state: &mut State, id: u64) -> Task<Message> {
     tabs.adopt(tab);
     let mut settings = crate::window_settings(state.preferences.interface_scale, None);
     settings.size = SIZE;
+    if let Some(at) = at {
+        settings.position = window::Position::Specific(at);
+    }
     let (window, opened) = window::open(settings);
     state.detached.push(Window { id: window, tabs });
     opened.discard()
+}
+
+/// The session tab being carried, if the mouse button goes up with the pointer outside the
+/// main window: it is to get a window of its own. Asks where the main window is.
+pub(crate) fn dropped_outside(state: &State) -> Task<Message> {
+    let (Some(main), Some(id)) = (state.main_window, state.tabs.dragged) else {
+        return Task::none();
+    };
+    let movable = state
+        .tabs
+        .index_of(id)
+        .is_some_and(|index| tabs::State::can_move(&state.tabs.tabs[index]));
+    let pointer = state.pointer;
+    let outside = pointer.x < 0.0
+        || pointer.y < 0.0
+        || pointer.x > state.window.width
+        || pointer.y > state.window.height;
+    if !movable || !outside {
+        return Task::none();
+    }
+    window::position(main).map(move |origin| Message::DroppedOutside(id, pointer, origin))
+}
+
+/// Opens the window of a tab let go outside the main window, where the pointer was.
+pub(crate) fn move_out_at(
+    state: &mut State,
+    id: u64,
+    pointer: Point,
+    origin: Option<Point>,
+) -> Task<Message> {
+    let Some(tab) = state.tabs.take_tab(id) else {
+        return Task::none();
+    };
+    // A little up and left, so the pointer is over the new window's tab.
+    let at =
+        origin.map(|origin| Point::new(origin.x + pointer.x - 60.0, origin.y + pointer.y - 30.0));
+    open_window(state, tab, at)
 }
 
 /// A window is gone. The main one ends the app; one of its own gives its tabs back.
