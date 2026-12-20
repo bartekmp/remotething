@@ -5,6 +5,7 @@
 use iced::Task;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use iced::widget::operation;
 use remotething_core::{
     LocalSettings, Protocol, Quality, QuickTarget, ResolvedConnection, parse_quick,
 };
@@ -46,6 +47,8 @@ pub struct State {
     pub(crate) overflow_open: bool,
     /// The tab whose right-click menu is showing.
     pub(crate) menu: Option<u64>,
+    /// The tab being renamed, and the name typed so far.
+    pub(crate) renaming: Option<(u64, String)>,
     /// A typed connection the user asked to save, until the window collects it.
     pub(crate) save_request: Option<(u64, QuickTarget)>,
     /// The tab shown beside the one in front, when the view is split. It is never the one in front.
@@ -63,6 +66,12 @@ pub struct State {
     /// A tab that asked to move to another window, until the app collects it.
     pub(crate) move_request: Option<u64>,
 }
+
+/// The most characters in the name of a tab.
+pub(crate) const NAME_LIMIT: usize = 40;
+
+/// The widget id of the field where a tab is renamed.
+pub(crate) const RENAME_INPUT: &str = "tab-rename";
 
 /// The smallest and largest share of a split that a pane can have.
 const SHARE_LIMITS: (f32, f32) = (0.2, 0.8);
@@ -118,6 +127,12 @@ pub enum Message {
     MenuSplitPressed,
     /// "Open in a new window", or "Move back to the main window", in a tab's menu.
     MenuMovePressed,
+    /// "Rename" in a tab's menu.
+    MenuRenamePressed,
+    /// A key typed in the name of the tab being renamed.
+    RenameTyped(String),
+    RenameSubmitted,
+    RenameCancelled,
     /// "Back to one tab" in a tab's menu.
     MenuUnsplitPressed,
     /// "Stack the panes" or "Put the panes side by side" in a tab's menu.
@@ -416,7 +431,7 @@ impl State {
 
     /// Whether a question or a menu of the tab bar is open, which then takes the keys.
     pub fn has_question(&self) -> bool {
-        self.confirming_close.is_some() || self.menu.is_some()
+        self.confirming_close.is_some() || self.menu.is_some() || self.renaming.is_some()
     }
 
     /// Whether a connected remote desktop (RDP or VNC) is in front.
@@ -728,6 +743,13 @@ impl State {
     /// A key press that no text field took. A pending close question gets it
     /// first, then the session in front.
     pub fn key(&mut self, key: &Key, modifiers: Modifiers, text: Option<&str>) -> Task<Message> {
+        if self.renaming.is_some() {
+            // The field takes the typing; what reaches here goes nowhere.
+            if *key == Key::Named(Named::Escape) {
+                self.renaming = None;
+            }
+            return Task::none();
+        }
         if self.menu.is_some() {
             // Escape closes the menu; no key reaches the session behind it.
             if *key == Key::Named(Named::Escape) {
@@ -941,6 +963,29 @@ pub fn update(
                 .filter(|tab| State::can_move(tab))
                 .map(|tab| tab.id);
         }
+        Message::MenuRenamePressed => {
+            let tab = state.menu.take().and_then(|id| state.index_of(id));
+            if let Some(tab) = tab.map(|index| &state.tabs[index]) {
+                state.renaming = Some((tab.id, tab.title.clone()));
+                return operation::focus(RENAME_INPUT).chain(operation::select_all(RENAME_INPUT));
+            }
+        }
+        Message::RenameTyped(typed) => {
+            if let Some((_, name)) = &mut state.renaming {
+                *name = typed.chars().take(NAME_LIMIT).collect();
+            }
+        }
+        Message::RenameSubmitted => {
+            if let Some((id, name)) = state.renaming.take() {
+                let name = name.trim();
+                if let Some(tab) = state.tabs.iter_mut().find(|tab| tab.id == id)
+                    && !name.is_empty()
+                {
+                    tab.title = name.to_string();
+                }
+            }
+        }
+        Message::RenameCancelled => state.renaming = None,
         Message::MenuUnsplitPressed => {
             state.menu = None;
             state.split = None;
