@@ -57,6 +57,7 @@ A folder cannot be dropped into itself or into one of its own sub-folders. Folde
 | Use another screen | Drag a session tab out of the window and let go, or right-click it and choose **Open in a new window**. (Where the new window opens is up to the desktop on Wayland.) The session moves, still connected, to a window you can drag to another screen; the main window keeps the rest. The window has its own tabs, so **Ctrl+Shift+T** there opens a new tab in it. Drag the tab onto the main window, choose **Move back to the main window** in its menu, or close the window to return it. Closing the main window quits the app. Settings and credentials stay in the main window |
 | Window size while resizing | A translucent box in the top right corner shows the window size in pixels and, with a terminal in front, its columns × lines. It goes away a moment after you stop |
 | Reorder | Drag a tab onto another tab. The carried tab lifts off the bar, the tab under it is outlined, and the tab that landed glows briefly (with animations on) |
+| Rename a tab | Right-click the tab and choose **Rename**, type a name of up to 40 characters, then press **Enter** (**Esc** cancels). The name lasts until the tab closes |
 | Long titles | A title too long for its tab ends with an ellipsis; hover over the tab to see the whole title |
 
 ### Connecting without saving

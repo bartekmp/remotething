@@ -163,6 +163,10 @@ launcher-quick = Connect to { $target }
 launcher-quick-note = not saved
 tabs-menu-save = Save this connection
 tabs-menu-close = Close
+tabs-menu-rename = Rename
+tabs-rename-title = Rename the tab
+tabs-rename-ok = Rename
+tabs-rename-cancel = Cancel
 
 paste-question = Paste this into the terminal?
 paste-size = { $lines } lines, { $characters } characters

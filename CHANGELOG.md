@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.0 - 2026-12-20
+
+- A tab can be renamed: right-click it and choose Rename. Names have up to 40 characters.
+
 ## 0.93.0 - 2026-12-16
 
 - Every terminal and remote desktop tab has a Clipboard panel with the texts copied inside it, with the time, hidden until shown, and buttons to copy them or paste them back. They are kept encrypted in memory only and are gone when the tab closes.
