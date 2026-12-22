@@ -25,8 +25,8 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 const REFRESH_EVERY: Duration = Duration::from_millis(33);
 /// How often the totals are reported.
 const STATS_EVERY: Duration = Duration::from_secs(1);
-/// How long to rest when nothing happened.
-const IDLE: Duration = Duration::from_millis(4);
+/// The least to rest when nothing happened, for when the window is behind on pictures.
+const SHORTEST_REST: Duration = Duration::from_millis(4);
 /// How many pictures or inputs may wait before the sender has to catch up.
 const QUEUE: usize = 4;
 const INPUT_QUEUE: usize = 256;
@@ -285,8 +285,31 @@ impl Worker {
             if events.is_closed() {
                 return None;
             }
-            if !busy {
-                tokio::time::sleep(IDLE).await;
+            if busy {
+                continue;
+            }
+            let mut rest = REFRESH_EVERY.saturating_sub(last_refresh.elapsed());
+            if self.dirty {
+                rest = rest.min(FRAME_INTERVAL.saturating_sub(last_frame.elapsed()));
+            }
+            // Whatever comes first: the server, the user, or the next thing that is due.
+            tokio::select! {
+                event = self.client.recv_event() => {
+                    let taken_in = match event {
+                        Ok(event) => self.apply(event),
+                        Err(error) => Err(closed_reason(&error)),
+                    };
+                    if let Err(reason) = taken_in {
+                        return Some(reason);
+                    }
+                }
+                one = input.recv() => {
+                    // Without an input the window dropped the session.
+                    if let Err(error) = self.send(one?).await {
+                        return Some(closed_reason(&error));
+                    }
+                }
+                () = tokio::time::sleep(rest.max(SHORTEST_REST)) => {}
             }
         }
     }
