@@ -21,6 +21,7 @@ use crate::desktop_size;
 use crate::display;
 use crate::features;
 use crate::i18n::fl;
+use crate::input_queue;
 use crate::jump;
 use crate::keysym;
 use crate::meter::{Meter, Totals};
@@ -425,8 +426,8 @@ impl State {
 
     fn send(&self, input: Input) {
         if let Stage::Connected(live) = &self.stage {
-            // A full queue drops the input; stale mouse moves are not worth waiting for.
-            let _ = live.input.try_send(input);
+            let is_mouse_move = matches!(input, Input::MouseMoved { .. });
+            input_queue::offer(&live.input, input, is_mouse_move);
         }
     }
 }
