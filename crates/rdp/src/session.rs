@@ -169,13 +169,20 @@ fn protocol(error: impl std::fmt::Display) -> Error {
     Error::Protocol(error.to_string())
 }
 
-fn open(target: &Target, known: &KnownHosts) -> Result<Opened> {
-    let address = (target.host.as_str(), target.port);
-    let tcp = TcpStream::connect(address).map_err(|error| Error::Unreachable {
-        host: target.host.clone(),
-        port: target.port,
+fn dial(host: &str, port: u16) -> Result<TcpStream> {
+    let tcp = TcpStream::connect((host, port)).map_err(|error| Error::Unreachable {
+        host: host.to_string(),
+        port,
         reason: error.to_string(),
     })?;
+    // Input goes out at once instead of waiting for what was sent before to be confirmed.
+    // Without this the connection still works, only slower.
+    let _ = tcp.set_nodelay(true);
+    Ok(tcp)
+}
+
+fn open(target: &Target, known: &KnownHosts) -> Result<Opened> {
+    let tcp = dial(&target.host, target.port)?;
     tcp.set_read_timeout(Some(CONNECT_TIMEOUT))
         .map_err(protocol)?;
     // A second handle to the same socket, to shorten the timeout once connected.
@@ -252,6 +259,14 @@ impl NetworkClient for NoKerberos {
 mod tests {
     use super::*;
     use std::io::{Error as IoError, ErrorKind};
+
+    #[test]
+    fn input_is_not_held_back() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        assert!(dial("127.0.0.1", port).unwrap().nodelay().unwrap());
+    }
 
     #[test]
     fn data_that_no_longer_decrypts_counts_as_a_lost_connection() {

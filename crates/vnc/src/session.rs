@@ -25,8 +25,8 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 const REFRESH_EVERY: Duration = Duration::from_millis(33);
 /// How often the totals are reported.
 const STATS_EVERY: Duration = Duration::from_secs(1);
-/// How long to rest when nothing happened.
-const IDLE: Duration = Duration::from_millis(4);
+/// The least to rest when nothing happened, for when the window is behind on pictures.
+const SHORTEST_REST: Duration = Duration::from_millis(4);
 /// How many pictures or inputs may wait before the sender has to catch up.
 const QUEUE: usize = 4;
 const INPUT_QUEUE: usize = 256;
@@ -121,15 +121,23 @@ pub struct Session {
 
 /// Connects over TCP, signs in and starts the session.
 pub async fn connect(target: Target) -> Result<Session> {
-    let stream = TcpStream::connect((target.host.as_str(), target.port))
-        .await
-        .map_err(|error| Error::Unreachable {
-            host: target.host.clone(),
-            port: target.port,
-            reason: error.to_string(),
-        })?;
+    let stream = dial(&target.host, target.port).await?;
     let peer = stream.peer_addr().ok();
     connect_over(stream, target.password, target.quality, peer).await
+}
+
+async fn dial(host: &str, port: u16) -> Result<TcpStream> {
+    let stream = TcpStream::connect((host, port))
+        .await
+        .map_err(|error| Error::Unreachable {
+            host: host.to_string(),
+            port,
+            reason: error.to_string(),
+        })?;
+    // Input goes out at once instead of waiting for what was sent before to be confirmed.
+    // Without this the connection still works, only slower.
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
 }
 
 /// Signs in over `stream`, which can be any connection to a VNC server, and starts the session.
@@ -277,8 +285,31 @@ impl Worker {
             if events.is_closed() {
                 return None;
             }
-            if !busy {
-                tokio::time::sleep(IDLE).await;
+            if busy {
+                continue;
+            }
+            let mut rest = REFRESH_EVERY.saturating_sub(last_refresh.elapsed());
+            if self.dirty {
+                rest = rest.min(FRAME_INTERVAL.saturating_sub(last_frame.elapsed()));
+            }
+            // Whatever comes first: the server, the user, or the next thing that is due.
+            tokio::select! {
+                event = self.client.recv_event() => {
+                    let taken_in = match event {
+                        Ok(event) => self.apply(event),
+                        Err(error) => Err(closed_reason(&error)),
+                    };
+                    if let Err(reason) = taken_in {
+                        return Some(reason);
+                    }
+                }
+                one = input.recv() => {
+                    // Without an input the window dropped the session.
+                    if let Err(error) = self.send(one?).await {
+                        return Some(closed_reason(&error));
+                    }
+                }
+                () = tokio::time::sleep(rest.max(SHORTEST_REST)) => {}
             }
         }
     }
@@ -447,5 +478,13 @@ mod tests {
     #[test]
     fn other_errors_keep_their_message() {
         assert!(closed_reason(&VncError::General("boom".to_string())).contains("boom"));
+    }
+
+    #[tokio::test]
+    async fn input_is_not_held_back() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        assert!(dial("127.0.0.1", port).await.unwrap().nodelay().unwrap());
     }
 }

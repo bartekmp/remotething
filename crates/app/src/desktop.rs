@@ -20,6 +20,7 @@ use crate::display;
 use crate::features;
 use crate::i18n::fl;
 use crate::image_clipboard;
+use crate::input_queue;
 use crate::meter::{Meter, Totals};
 use crate::note::Note;
 use crate::picture::Picture;
@@ -510,8 +511,8 @@ impl State {
 
     pub(crate) fn send(&mut self, input: Input) {
         if let Stage::Connected(live) = &mut self.stage {
-            // A full queue drops the input; stale mouse moves are not worth waiting for.
-            let _ = live.input.try_send(input);
+            let is_mouse_move = matches!(input, Input::MouseMoved { .. });
+            input_queue::offer(&live.input, input, is_mouse_move);
         }
     }
 }

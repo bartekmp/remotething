@@ -5,6 +5,12 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.5 - 2026-12-22
+
+- Typing in terminals and remote desktops reacts faster on slow connections: every key press goes out at once.
+- Remote desktops: moving the mouse while the connection is behind no longer leaves a key held down.
+- VNC: an idle session wakes the processor far less often.
+
 ## 0.94.4 - 2026-12-22
 
 - Two running copies of the app no longer lose each other's stored passwords or accepted host keys.

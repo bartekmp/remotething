@@ -51,6 +51,7 @@ mod icons;
 mod image_clipboard;
 mod import_preview;
 mod input;
+mod input_queue;
 mod items;
 mod jump;
 mod key_file;
