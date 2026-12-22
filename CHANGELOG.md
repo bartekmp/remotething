@@ -5,6 +5,11 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.6 - 2026-12-22
+
+- A crash while settings are being saved can no longer leave a broken settings file.
+- The clipboard history no longer slows down copying when it holds large texts.
+
 ## 0.94.5 - 2026-12-22
 
 - Typing in terminals and remote desktops reacts faster on slow connections: every key press goes out at once.
