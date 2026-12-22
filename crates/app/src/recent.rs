@@ -54,7 +54,7 @@ impl Recent {
             recent: self.ids.clone(),
         };
         if let Ok(text) = toml::to_string(&content) {
-            let _ = std::fs::write(&self.path, text);
+            let _ = remotething_core::write_atomically(&self.path, &text);
         }
     }
 }

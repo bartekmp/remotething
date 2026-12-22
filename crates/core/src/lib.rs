@@ -18,6 +18,7 @@ mod remove;
 mod validate;
 mod wsl;
 
+pub use config::write_atomically;
 pub use error::Error;
 pub use exchange::ImportSummary;
 pub use forward::{BadForward, Forward, ForwardKind, format_forwards, parse_forwards};
