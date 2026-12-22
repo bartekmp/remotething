@@ -21,25 +21,26 @@ impl Store {
     }
 
     /// Writes the connections file without ever leaving a half-written one.
-    ///
-    /// The new content goes to a temporary file beside the target, is flushed
-    /// to disk, and then replaces the target in one rename.
     pub fn save(&self, path: &Path) -> Result<()> {
         self.validate()?;
         let text = toml::to_string_pretty(self)?;
 
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(".tmp");
-        let temporary = Path::new(&temporary);
-
-        let write = || -> std::io::Result<()> {
-            let mut file = create_private(temporary)?;
-            file.write_all(text.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(temporary, path)
-        };
-        write().map_err(|source| io_error(path, source))
+        write_atomically(path, &text).map_err(|source| io_error(path, source))
     }
+}
+
+/// Writes a private file without ever leaving a half-written one: the content goes to a
+/// temporary file beside the target, is flushed to disk, and then replaces the target in
+/// one rename.
+pub fn write_atomically(path: &Path, content: &str) -> std::io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = Path::new(&temporary);
+
+    let mut file = create_private(temporary)?;
+    file.write_all(content.as_bytes())?;
+    file.sync_all()?;
+    fs::rename(temporary, path)
 }
 
 /// Duplicates made by 0.88.0 and before have the invisible direction marks of the

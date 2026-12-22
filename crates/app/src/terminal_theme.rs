@@ -361,7 +361,7 @@ pub fn save(library: &Library, path: &Path) -> Result<(), String> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     }
-    std::fs::write(path, text).map_err(|error| error.to_string())
+    remotething_core::write_atomically(path, &text).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

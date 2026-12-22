@@ -275,12 +275,30 @@ pub fn save(preferences: &Preferences, path: &Path) -> Result<(), String> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     }
-    std::fs::write(path, text).map_err(|error| error.to_string())
+    remotething_core::write_atomically(path, &text).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_replaces_the_file_instead_of_emptying_it_first() {
+        use std::io::Read as _;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.toml");
+        std::fs::write(&path, "theme = \"dark\"\n").unwrap();
+        // What was open before the save still reads whole, as it would after a crash in it.
+        let mut before = std::fs::File::open(&path).unwrap();
+
+        save(&Preferences::default(), &path).unwrap();
+
+        let mut text = String::new();
+        before.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "theme = \"dark\"\n");
+        assert_eq!(load(&path).unwrap(), Preferences::default());
+    }
 
     #[test]
     fn the_terminal_look_is_written_only_when_it_is_not_the_default() {
