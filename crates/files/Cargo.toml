@@ -20,7 +20,7 @@ async-trait = "0.1"
 # Fingerprints of FTPS certificates, which are pinned like SSH host keys.
 sha2 = "0.11"
 # The SMB protocol, version 2 and 3, in pure Rust.
-smb2 = "0.43"
+smb2 = "0.44"
 # The SFTP protocol, spoken over a channel of an SSH connection.
 russh-sftp = "4"
 # The FTP protocol, with explicit TLS (FTPS) through rustls.
@@ -28,7 +28,7 @@ suppaftp = { version = "13", default-features = false, features = ["tokio-rustls
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "net", "sync", "time"] }
 # The NFS protocol, version 3, in pure Rust.
-nfs3_client = { version = "0.9", features = ["tokio"] }
+nfs3_client = { version = "0.10", features = ["tokio"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.1 - 2026-12-22
+
+- Updated the libraries behind NFS, SMB and remote desktop.
+
 ## 0.94.0 - 2026-12-20
 
 - A tab can be renamed: right-click it and choose Rename. Names have up to 40 characters.
