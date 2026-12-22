@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use russh::client::{self, Msg};
-use russh::{Channel, ChannelMsg};
+use russh::{Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
 use tokio::sync::mpsc;
 
 use super::host_key::{Handler, Learned};
@@ -152,48 +152,64 @@ pub(super) fn connection(
 async fn run(
     // Held so the connection lives as long as the shell does.
     _connection: Connection,
-    mut channel: Channel<Msg>,
+    channel: Channel<Msg>,
     events: mpsc::Sender<ShellEvent>,
-    mut input: mpsc::Receiver<ShellInput>,
+    input: mpsc::Receiver<ShellInput>,
 ) {
+    // Both ways at once: a long paste waits until the server has room for it, and the server
+    // makes room only while its output is being read.
+    let (output, typing) = channel.split();
+    tokio::select! {
+        exit_status = read_output(output, &events) => {
+            let _ = events.send(ShellEvent::Closed(exit_status)).await;
+        }
+        // The local side is gone: nobody is left to tell.
+        () = write_input(typing, input) => {}
+        () = events.closed() => {}
+    }
+}
+
+/// Passes on what the server prints until the shell ends; returns its exit status.
+async fn read_output(
+    mut channel: ChannelReadHalf,
+    events: &mpsc::Sender<ShellEvent>,
+) -> Option<u32> {
     let mut exit_status = None;
-    loop {
-        tokio::select! {
-            typed = input.recv() => {
-                let sent = match typed {
-                    Some(ShellInput::Data(bytes)) => channel.data(&bytes[..]).await,
-                    Some(ShellInput::Resize(size)) => {
-                        let (columns, lines) = (u32::from(size.columns), u32::from(size.lines));
-                        channel.window_change(columns, lines, 0, 0).await
-                    }
-                    // The local side is gone: nobody is left to tell.
-                    None => return,
-                };
-                if sent.is_err() {
+    while let Some(message) = channel.wait().await {
+        match message {
+            // Standard error of the shell belongs on the same screen.
+            ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
+                if events
+                    .send(ShellEvent::Output(data.to_vec()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
-            message = channel.wait() => {
-                match message {
-                    Some(ChannelMsg::Data { data }) => {
-                        if events.send(ShellEvent::Output(data.to_vec())).await.is_err() {
-                            return;
-                        }
-                    }
-                    Some(ChannelMsg::ExtendedData { data, .. }) => {
-                        // Standard error of the shell belongs on the same screen.
-                        if events.send(ShellEvent::Output(data.to_vec())).await.is_err() {
-                            return;
-                        }
-                    }
-                    Some(ChannelMsg::ExitStatus { exit_status: status }) => {
-                        exit_status = Some(status);
-                    }
-                    Some(ChannelMsg::Close) | None => break,
-                    Some(_) => {}
-                }
-            }
+            ChannelMsg::ExitStatus {
+                exit_status: status,
+            } => exit_status = Some(status),
+            ChannelMsg::Close => break,
+            _ => {}
         }
     }
-    let _ = events.send(ShellEvent::Closed(exit_status)).await;
+    exit_status
+}
+
+/// Sends what is typed. Ends when the local side is gone.
+async fn write_input(channel: ChannelWriteHalf<Msg>, mut input: mpsc::Receiver<ShellInput>) {
+    while let Some(typed) = input.recv().await {
+        let sent = match typed {
+            ShellInput::Data(bytes) => channel.data(&bytes[..]).await,
+            ShellInput::Resize(size) => {
+                let (columns, lines) = (u32::from(size.columns), u32::from(size.lines));
+                channel.window_change(columns, lines, 0, 0).await
+            }
+        };
+        if sent.is_err() {
+            // The connection broke; the reading side notices it and tells the window.
+            std::future::pending::<()>().await;
+        }
+    }
 }

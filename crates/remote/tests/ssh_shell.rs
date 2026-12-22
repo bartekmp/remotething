@@ -1136,3 +1136,30 @@ async fn a_remote_forward_to_a_silent_host_does_not_freeze_the_shell() {
         .unwrap();
     read_until(&mut shell, "echo still here").await;
 }
+
+#[tokio::test]
+async fn a_paste_bigger_than_the_window_goes_through_while_it_is_echoed() {
+    const PASTE: usize = 8 * 1024 * 1024;
+    let mut shell = connected_shell().await;
+
+    shell
+        .input
+        .send(ShellInput::Data(vec![b'x'; PASTE]))
+        .await
+        .unwrap();
+
+    let reading = async {
+        let mut echoed = 0;
+        while echoed < PASTE {
+            match shell.events.recv().await {
+                Some(ShellEvent::Output(bytes)) => {
+                    echoed += bytes.iter().filter(|byte| **byte == b'x').count();
+                }
+                other => panic!("the shell ended early: {other:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), reading)
+        .await
+        .expect("the paste stalled");
+}
