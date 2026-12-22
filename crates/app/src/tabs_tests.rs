@@ -701,3 +701,46 @@ fn a_tab_is_carried_once_the_pointer_leaves_it() {
     state.hovered = None;
     assert_eq!(state.carried_title(), Some(state.tabs[1].title.as_str()));
 }
+
+#[test]
+fn a_tab_is_renamed_from_its_menu() {
+    let mut fixture = Fixture::with_tabs(&["a", "b"]);
+
+    fixture.send(Message::MenuRequested(1));
+    fixture.send(Message::MenuRenamePressed);
+    assert!(fixture.state.has_question());
+    fixture.send(Message::RenameTyped("  build box ".to_string()));
+    fixture.send(Message::RenameSubmitted);
+
+    assert_eq!(fixture.titles(), ["a", "build box"]);
+    assert!(!fixture.state.has_question());
+}
+
+#[test]
+fn a_name_is_cut_at_the_limit_and_cannot_be_empty() {
+    let mut fixture = Fixture::with_tabs(&["a"]);
+
+    fixture.send(Message::MenuRequested(0));
+    fixture.send(Message::MenuRenamePressed);
+    fixture.send(Message::RenameTyped("x".repeat(NAME_LIMIT + 10)));
+    assert_eq!(fixture.state.renaming.as_ref().unwrap().1.len(), NAME_LIMIT);
+
+    fixture.send(Message::RenameTyped("   ".to_string()));
+    fixture.send(Message::RenameSubmitted);
+    assert_eq!(fixture.titles(), ["a"]);
+}
+
+#[test]
+fn escape_cancels_a_rename() {
+    let mut fixture = Fixture::with_tabs(&["a"]);
+
+    fixture.send(Message::MenuRequested(0));
+    fixture.send(Message::MenuRenamePressed);
+    fixture.send(Message::RenameTyped("other".to_string()));
+    let _ = fixture
+        .state
+        .key(&Key::Named(Named::Escape), Modifiers::empty(), None);
+
+    assert_eq!(fixture.titles(), ["a"]);
+    assert!(fixture.state.renaming.is_none());
+}

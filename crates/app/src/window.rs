@@ -32,7 +32,14 @@ const COLLAPSE_ICON_SIZE: f32 = 18.0;
 /// How far the dragged row's label trails the pointer, so it is never under it.
 const CARRIED_OFFSET: f32 = 14.0;
 
-pub fn view(state: &State) -> Element<'_, Message> {
+pub fn view(state: &State, id: iced::window::Id) -> Element<'_, Message> {
+    if state.detached.iter().any(|window| window.id == id) {
+        return crate::detached::view(state, id);
+    }
+    main_view(state)
+}
+
+fn main_view(state: &State) -> Element<'_, Message> {
     let tree = tree_panel(state);
     let centre = match (&state.vault, state.centre()) {
         // The prompt covers the sessions; credentials and settings stay reachable.
@@ -452,7 +459,7 @@ fn icon_button<'a>(icon: Icon, on_press: Message) -> Element<'a, Message> {
 }
 
 fn settings_view(state: &State) -> Element<'_, Message> {
-    let dark = crate::app::theme(state).extended_palette().is_dark;
+    let dark = crate::app::current_theme(state).extended_palette().is_dark;
     settings::view(
         &state.preferences,
         &state.terminal_themes,

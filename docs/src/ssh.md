@@ -21,7 +21,7 @@ What the app asks for depends on the connection's credential:
 
 **Keyboard-interactive** is for servers that use two-factor sign-in (PAM with a one-time code). The credential needs a user name. Hidden answers are masked. It does not work for jump hosts, and there is no time limit while you type.
 
-A password typed into the tab is used for that session only. To store one, use the **Credentials** screen.
+A password typed into the tab is used for that session only. To store a login, fill it in on the connection itself (**Properties**, with no credential chosen): pick **Password** or **Private key**. For a key, give the user name and choose the key file with **Browse…**, or leave the file empty to use your default key (`~/.ssh/id_ed25519`, `id_ecdsa` or `id_rsa`, the first that exists). A passphrase is optional and goes to the keyring. A leading `~` in a key path is your home folder. The **Credentials** screen has the same fields for logins shared by several connections.
 
 If the server refuses a password, the form comes back so you can try again. If it refuses a key, the tab says so; fix the credential and press **Reconnect**.
 
@@ -88,7 +88,10 @@ A server the pattern covers presents its certificate, and the tab connects when 
 - Programs that use the mouse, such as tmux, htop or midnight commander, get clicks, drags and the wheel. Hold **Shift** to select text yourself instead. In full-screen programs that do not use the mouse, such as less, the wheel moves with the arrow keys.
 - Drag over text to select it. Double-click selects a word and triple-click a line; dragging after that grows the selection by words or lines. On Linux the selection is copied at once for middle-click paste; **Ctrl+Shift+C** copies it to the clipboard.
 - The **Search** button above the terminal, or **Ctrl+Shift+F**, opens a search bar. It finds text on the screen and in the scrollback, ignoring letter case, and highlights every match; the one you are on is brighter. Enter or the arrows step through the matches, starting from the newest, and Escape closes the bar. New output from the server clears the highlights; press Enter to search again. A phrase that the terminal wrapped onto the next line is found too.
+- The **Clipboard** button above the terminal lists what was copied in this tab, to copy or paste again. See [Security](security.md#copied-texts).
+- **Ctrl+Left** and **Ctrl+Right** jump a word back or forward in shells and editors that support it.
 - **Ctrl+Shift+V** pastes from the clipboard. A middle click pastes what was last selected.
+- **Ctrl+click** on a web address (`http://` or `https://`) opens it in your browser; with Ctrl held it is underlined under the pointer. An address that the terminal wrapped onto the next line is not found. In tmux and other programs that use the mouse, hold **Shift** as well.
 - A paste with a line break or another control character, or longer than 2,000 characters, asks first and shows its size and first lines. Enter pastes, Escape cancels. Line breaks are sent as Enter. Control characters other than tab and line breaks are removed from pasted text.
 - Programs that ask for it (most shells and editors) are told that the text is a paste, so they do not run or indent it as if it was typed.
 - A closed session shows why it ended and a **Reconnect** button. Closing the tab closes the connection.

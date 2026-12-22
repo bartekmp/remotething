@@ -6,6 +6,7 @@
 //!
 //! [`KnownHosts`] keeps the SSH host keys the user has accepted.
 
+mod clip_history;
 mod error;
 mod file_store;
 mod keyring_store;
@@ -15,6 +16,7 @@ mod secret;
 mod store;
 mod timeout;
 
+pub use clip_history::{Clip, ClipHistory, MAX_BYTES, MAX_ENTRIES};
 pub use error::Error;
 pub use file_store::FileStore;
 pub use keyring_store::KeyringStore;

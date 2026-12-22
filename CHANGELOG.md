@@ -5,6 +5,40 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.1 - 2026-12-22
+
+- Updated the libraries behind NFS, SMB and remote desktop.
+
+## 0.94.0 - 2026-12-20
+
+- A tab can be renamed: right-click it and choose Rename. Names have up to 40 characters.
+
+## 0.93.0 - 2026-12-16
+
+- Every terminal and remote desktop tab has a Clipboard panel with the texts copied inside it, with the time, hidden until shown, and buttons to copy them or paste them back. They are kept encrypted in memory only and are gone when the tab closes.
+- Terminal: Ctrl+Left and Ctrl+Right jump a word, and Shift, Alt and Ctrl work with the other arrows too.
+- A session tab can open in a window of its own, for another screen: right-click the tab and choose Open in a new window. Move back, or close that window, to return it to the main window.
+- Drag a session tab out of the window and let go to open it in a window of its own, where you dropped it.
+- Terminal: text indented with tabs, as `modprobe -h` prints it, no longer shows a box at the start of each line.
+- Opening a tab in a window of its own no longer switches the app to the light theme.
+- Drag a tab from a window of its own onto the main window to move it back.
+
+## 0.90.1 - 2026-12-12
+
+- Terminal: with Ctrl held, the web address under the pointer is underlined and the cursor becomes a pointing hand.
+
+## 0.90.0 - 2026-12-12
+
+- Terminal: Ctrl+click on a web address (http or https) opens it in your browser.
+
+## 0.89.1 - 2026-12-02
+
+- The properties panel has more room between fields and faint lines between its groups: the item, its sign-in, its options and its icon.
+
+## 0.89.0 - 2026-12-02
+
+- SSH: a connection can sign in with a private key right in its properties: user name plus a key file chosen with a file picker, or the default key from `~/.ssh` when no file is given. The Credentials screen has the picker too, and `~` in key paths works.
+
 ## 0.88.1 - 2026-11-27
 
 - SSH: the command to run is started through the remote login shell, so programs on your `PATH` such as `herdr` are found (it ended with exit status 127 before).

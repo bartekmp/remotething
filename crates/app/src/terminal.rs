@@ -225,6 +225,14 @@ impl Screen {
         self.term.selection = Some(selection);
     }
 
+    /// The web address shown at a visible position, when there is one.
+    pub fn link_at(&self, column: usize, line: usize) -> Option<crate::terminal_link::Link> {
+        let point = self.grid_point(column, line);
+        let row = &self.term.grid()[point.line];
+        let text: Vec<char> = (0..self.columns()).map(|c| row[Column(c)].c).collect();
+        crate::terminal_link::at(&text, column)
+    }
+
     /// The selected text, with a line break where the selection crosses lines.
     pub fn selected_text(&self) -> Option<String> {
         self.term
@@ -538,6 +546,18 @@ mod tests {
         screen.scroll(50);
 
         assert_eq!(screen.scrolled_back(), 1);
+    }
+
+    #[test]
+    fn an_address_on_the_screen_is_found_by_its_position() {
+        let mut screen = Screen::new(40, 4);
+        screen.feed(b"nope\r\nsee https://example.com/x.");
+
+        assert_eq!(
+            screen.link_at(10, 1).map(|link| link.address).as_deref(),
+            Some("https://example.com/x")
+        );
+        assert_eq!(screen.link_at(1, 0), None);
     }
 
     #[test]

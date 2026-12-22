@@ -603,3 +603,39 @@ fn a_session_without_a_known_password_is_not_re_made() {
 
     assert!(matches!(state.stage, Stage::Ended(_)));
 }
+
+#[test]
+fn a_copy_on_the_server_is_listed_but_an_echo_of_ours_is_not() {
+    let mut fixture = Fixture::new();
+    let mut state = fixture.start(None);
+    let _input = state.connect_for_test();
+
+    state.local_clipboard("my password".to_string());
+    fixture.send(&mut state, Message::Clipboard("my password".to_string()));
+    assert!(state.clips.history.is_empty());
+
+    fixture.send(&mut state, Message::Clipboard("from afar".to_string()));
+    assert_eq!(state.clips.history.len(), 1);
+}
+
+#[test]
+fn pasting_an_entry_offers_it_then_presses_ctrl_v() {
+    let mut fixture = Fixture::new();
+    let mut state = fixture.start(None);
+    let mut input = state.connect_for_test();
+    state.clips.record("ls -la");
+    let id = state.clips.history.clips().next().unwrap().id;
+
+    let paste = crate::clipboard_panel::Message::PastePressed(id);
+    fixture.send(&mut state, Message::Clips(paste));
+    assert_eq!(
+        input.try_recv().unwrap(),
+        Input::Clipboard("ls -la".to_string())
+    );
+
+    fixture.send(&mut state, Message::PasteReady);
+    let pressed: Vec<bool> = std::iter::from_fn(|| input.try_recv().ok())
+        .map(|sent| matches!(sent, Input::Key { pressed: true, .. }))
+        .collect();
+    assert_eq!(pressed, [true, true]);
+}

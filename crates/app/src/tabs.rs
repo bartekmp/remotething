@@ -5,6 +5,7 @@
 use iced::Task;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use iced::widget::operation;
 use remotething_core::{
     LocalSettings, Protocol, Quality, QuickTarget, ResolvedConnection, parse_quick,
 };
@@ -46,6 +47,8 @@ pub struct State {
     pub(crate) overflow_open: bool,
     /// The tab whose right-click menu is showing.
     pub(crate) menu: Option<u64>,
+    /// The tab being renamed, and the name typed so far.
+    pub(crate) renaming: Option<(u64, String)>,
     /// A typed connection the user asked to save, until the window collects it.
     pub(crate) save_request: Option<(u64, QuickTarget)>,
     /// The tab shown beside the one in front, when the view is split. It is never the one in front.
@@ -58,7 +61,17 @@ pub struct State {
     pub(crate) split_share: Option<f32>,
     /// Whether the divider is being dragged.
     pub(crate) resizing: bool,
+    /// Whether these tabs are in a window of their own, not the main one.
+    pub(crate) detached: bool,
+    /// A tab that asked to move to another window, until the app collects it.
+    pub(crate) move_request: Option<u64>,
 }
+
+/// The most characters in the name of a tab.
+pub(crate) const NAME_LIMIT: usize = 40;
+
+/// The widget id of the field where a tab is renamed.
+pub(crate) const RENAME_INPUT: &str = "tab-rename";
 
 /// The smallest and largest share of a split that a pane can have.
 const SHARE_LIMITS: (f32, f32) = (0.2, 0.8);
@@ -112,6 +125,14 @@ pub enum Message {
     MenuClosePressed,
     /// "Show beside the front tab" in a tab's menu.
     MenuSplitPressed,
+    /// "Open in a new window", or "Move back to the main window", in a tab's menu.
+    MenuMovePressed,
+    /// "Rename" in a tab's menu.
+    MenuRenamePressed,
+    /// A key typed in the name of the tab being renamed.
+    RenameTyped(String),
+    RenameSubmitted,
+    RenameCancelled,
     /// "Back to one tab" in a tab's menu.
     MenuUnsplitPressed,
     /// "Stack the panes" or "Put the panes side by side" in a tab's menu.
@@ -131,6 +152,22 @@ pub enum Message {
     Ftp(u64, ftp_tab::Message),
     /// A message of a page shown in a tab, for the window to handle.
     Page(Box<crate::app::Message>),
+}
+
+impl Message {
+    /// The tab a message is meant for, when it names one: answers of background work come
+    /// back by tab id, and the tab may have moved to another window since.
+    pub(crate) fn tab_id(&self) -> Option<u64> {
+        match self {
+            Message::Launcher(id, _)
+            | Message::Session(id, _)
+            | Message::Desktop(id, _)
+            | Message::Vnc(id, _)
+            | Message::Ftp(id, _)
+            | Message::PaneFocused(id) => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 impl State {
@@ -261,6 +298,59 @@ impl State {
         self.save_request.take()
     }
 
+    /// The tab that asked to move to another window. It is handed out once.
+    pub fn take_move_request(&mut self) -> Option<u64> {
+        self.move_request.take()
+    }
+
+    /// Whether a tab with this id is here.
+    pub fn has_tab(&self, id: u64) -> bool {
+        self.index_of(id).is_some()
+    }
+
+    /// Takes a tab out without closing it, to show it in another window.
+    pub(crate) fn take_tab(&mut self, id: u64) -> Option<Tab> {
+        let index = self.index_of(id)?;
+        let was_in_front = index == self.active;
+        let tab = self.tabs.remove(index);
+        if self.split == Some(id) {
+            self.split = None;
+        }
+        if was_in_front {
+            let beside = self.split.take().and_then(|id| self.index_of(id));
+            self.active = beside.unwrap_or_else(|| index.min(self.tabs.len().saturating_sub(1)));
+        } else if self.active > index {
+            self.active -= 1;
+        }
+        self.dragged = None;
+        self.hovered = None;
+        Some(tab)
+    }
+
+    /// Puts a tab, moved from another window, at the end and brings it to the front.
+    pub(crate) fn adopt(&mut self, tab: Tab) {
+        self.tabs.push(tab);
+        self.active = self.tabs.len() - 1;
+    }
+
+    /// The tabs of a window of its own. Their ids start at `first_id`, far from the ids of the
+    /// main window, so a tab can move back without clashing.
+    pub(crate) fn for_window(first_id: u64) -> Self {
+        State {
+            next_id: first_id,
+            detached: true,
+            ..State::default()
+        }
+    }
+
+    /// Whether a tab can live in a window of its own: sessions can, pages and launchers cannot.
+    pub(crate) fn can_move(tab: &Tab) -> bool {
+        matches!(
+            tab.content,
+            Content::Session(_) | Content::Desktop(_) | Content::Vnc(_) | Content::Ftp(_)
+        )
+    }
+
     /// The typed connection of a tab is now in the tree under `connection_id`.
     pub fn mark_saved(&mut self, tab_id: u64, connection_id: &str, name: &str) {
         let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == tab_id) else {
@@ -341,7 +431,7 @@ impl State {
 
     /// Whether a question or a menu of the tab bar is open, which then takes the keys.
     pub fn has_question(&self) -> bool {
-        self.confirming_close.is_some() || self.menu.is_some()
+        self.confirming_close.is_some() || self.menu.is_some() || self.renaming.is_some()
     }
 
     /// Whether a connected remote desktop (RDP or VNC) is in front.
@@ -653,6 +743,13 @@ impl State {
     /// A key press that no text field took. A pending close question gets it
     /// first, then the session in front.
     pub fn key(&mut self, key: &Key, modifiers: Modifiers, text: Option<&str>) -> Task<Message> {
+        if self.renaming.is_some() {
+            // The field takes the typing; what reaches here goes nowhere.
+            if *key == Key::Named(Named::Escape) {
+                self.renaming = None;
+            }
+            return Task::none();
+        }
         if self.menu.is_some() {
             // Escape closes the menu; no key reaches the session behind it.
             if *key == Key::Named(Named::Escape) {
@@ -859,6 +956,36 @@ pub fn update(
                 state.split = beside;
             }
         }
+        Message::MenuMovePressed => {
+            let tab = state.menu.take().and_then(|id| state.index_of(id));
+            state.move_request = tab
+                .map(|index| &state.tabs[index])
+                .filter(|tab| State::can_move(tab))
+                .map(|tab| tab.id);
+        }
+        Message::MenuRenamePressed => {
+            let tab = state.menu.take().and_then(|id| state.index_of(id));
+            if let Some(tab) = tab.map(|index| &state.tabs[index]) {
+                state.renaming = Some((tab.id, tab.title.clone()));
+                return operation::focus(RENAME_INPUT).chain(operation::select_all(RENAME_INPUT));
+            }
+        }
+        Message::RenameTyped(typed) => {
+            if let Some((_, name)) = &mut state.renaming {
+                *name = typed.chars().take(NAME_LIMIT).collect();
+            }
+        }
+        Message::RenameSubmitted => {
+            if let Some((id, name)) = state.renaming.take() {
+                let name = name.trim();
+                if let Some(tab) = state.tabs.iter_mut().find(|tab| tab.id == id)
+                    && !name.is_empty()
+                {
+                    tab.title = name.to_string();
+                }
+            }
+        }
+        Message::RenameCancelled => state.renaming = None,
         Message::MenuUnsplitPressed => {
             state.menu = None;
             state.split = None;

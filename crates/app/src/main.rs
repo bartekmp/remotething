@@ -10,6 +10,7 @@ mod branding;
 mod capture_files;
 mod challenge;
 mod clipboard_actions;
+mod clipboard_panel;
 mod console_recording;
 mod credential_actions;
 mod credentials;
@@ -19,6 +20,7 @@ mod desktop_files;
 mod desktop_open;
 mod desktop_size;
 mod desktop_view;
+mod detached;
 mod display;
 mod ellipsis;
 mod features;
@@ -51,6 +53,7 @@ mod import_preview;
 mod input;
 mod items;
 mod jump;
+mod key_file;
 mod keys;
 mod keysym;
 mod launcher;
@@ -91,6 +94,7 @@ mod tabs;
 mod tabs_view;
 mod terminal;
 mod terminal_builtin;
+mod terminal_link;
 mod terminal_look;
 mod terminal_mouse;
 mod terminal_search;
@@ -202,26 +206,33 @@ fn main() -> Result<()> {
             .with_vault_prompt(vault_file.clone(), problem.clone()),
         };
         let state = state.with_preferences(preferences.clone());
+        // The daemon starts without a window: open the main one.
+        let (main_window, open_main) =
+            iced::window::open(window_settings(interface_scale, placement));
+        let state = app::State {
+            main_window: Some(main_window),
+            ..state
+        };
         // Ask the desktop once whether it is light or dark; changes arrive by subscription.
         let ask_mode = iced::system::theme().map(app::Message::SystemModeChanged);
         // The scale factor of the screen the window opens on.
-        let ask_scale = iced::window::oldest()
-            .and_then(iced::window::scale_factor)
-            .map(app::Message::ScaleChanged);
+        let ask_scale = iced::window::scale_factor(main_window).map(app::Message::ScaleChanged);
         // Asking at start-up, because on X11 a window cannot be created maximized.
         let maximize = if placement.is_some_and(|placement| placement.maximized) {
-            iced::window::oldest().and_then(|id| iced::window::maximize(id, true))
+            iced::window::maximize(main_window, true)
         } else {
             iced::Task::none()
         };
-        (state, iced::Task::batch([ask_mode, ask_scale, maximize]))
+        (
+            state,
+            iced::Task::batch([open_main.discard(), ask_mode, ask_scale, maximize]),
+        )
     };
-    iced::application(boot, app::update, window::view)
+    iced::daemon(boot, app::update, window::view)
         .title(app::title)
         .theme(app::theme)
         .scale_factor(app::scale_factor)
         .subscription(app::subscription)
-        .window(window_settings(interface_scale, placement))
         .settings(iced::Settings {
             default_text_size: theme::TEXT_BODY.into(),
             default_font: theme::FONT,

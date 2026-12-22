@@ -318,8 +318,17 @@ pub(crate) fn on_file_dropped(state: &State, path: std::path::PathBuf) -> Task<M
 pub(crate) fn window_event(
     event: Event,
     status: iced::event::Status,
-    _window: window::Id,
+    window: window::Id,
 ) -> Option<Message> {
+    let message = translate(event, status)?;
+    // Pointer moves and releases are about the whole app; the rest is about one window.
+    Some(match message {
+        Message::PointerReleased | Message::ScaleChanged(_) => message,
+        other => Message::In(window, Box::new(other)),
+    })
+}
+
+fn translate(event: Event, status: iced::event::Status) -> Option<Message> {
     match event {
         Event::Mouse(mouse::Event::CursorMoved { position }) => {
             Some(Message::PointerMoved(position))
@@ -347,6 +356,7 @@ pub(crate) fn window_event(
             key,
             physical: physical_key,
         }),
+        Event::Window(window::Event::Focused) => Some(Message::WindowFocused),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::ScaleChanged(scale)),
         Event::Window(window::Event::Opened { size, .. })
         | Event::Window(window::Event::Resized(size)) => Some(Message::WindowResized(size)),
@@ -443,6 +453,9 @@ mod tests {
 
         let message = window_event(event, iced::event::Status::Ignored, window::Id::unique());
 
-        assert!(matches!(message, Some(Message::FileDropped(dropped)) if dropped == path));
+        let Some(Message::In(_, inner)) = message else {
+            panic!("a window event is wrapped with its window");
+        };
+        assert!(matches!(*inner, Message::FileDropped(dropped) if dropped == path));
     }
 }

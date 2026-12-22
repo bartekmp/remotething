@@ -58,6 +58,9 @@ pub enum Message {
     DomainChanged(String),
     KindPicked(KindChoice),
     KeyFileChanged(String),
+    BrowseKeyPressed,
+    /// The file chosen in the dialog; `None` when it was cancelled.
+    KeyFilePicked(Option<PathBuf>),
     SecretChanged(Hidden),
     SavePressed,
     DeletePressed,
@@ -69,6 +72,7 @@ pub enum Event {
     New,
     Save,
     Delete,
+    PickKeyFile,
 }
 
 /// What to do in the secret store after a credential was saved.
@@ -197,6 +201,7 @@ pub fn update(state: &mut State, store: &Store, message: Message) -> Option<Even
         Message::NewPressed => return Some(Event::New),
         Message::SavePressed => return Some(Event::Save),
         Message::DeletePressed => return Some(Event::Delete),
+        Message::BrowseKeyPressed => return Some(Event::PickKeyFile),
         _ => {}
     }
 
@@ -207,6 +212,7 @@ pub fn update(state: &mut State, store: &Store, message: Message) -> Option<Even
         Message::DomainChanged(domain) => draft.domain = domain,
         Message::KindPicked(choice) => draft.kind = choice.0,
         Message::KeyFileChanged(path) => draft.key_file = path,
+        Message::KeyFilePicked(Some(path)) => draft.key_file = path.display().to_string(),
         Message::SecretChanged(typed) => draft.secret = typed.0,
         _ => {}
     }
@@ -281,7 +287,14 @@ fn view_form(draft: &Draft) -> Element<'_, Message> {
     if draft.kind == CredentialKind::PrivateKey {
         fields = fields.push(labelled(
             fl!("credentials-key-file"),
-            theme::input("", &draft.key_file).on_input(Message::KeyFileChanged),
+            row![
+                theme::input(&fl!("properties-key-file-hint"), &draft.key_file)
+                    .on_input(Message::KeyFileChanged),
+                button(text(fl!("properties-key-browse")))
+                    .style(theme::pill)
+                    .on_press(Message::BrowseKeyPressed),
+            ]
+            .spacing(6),
         ));
     }
 

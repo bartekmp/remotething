@@ -230,6 +230,8 @@ pub enum Event {
         /// By characters for a click, words for two clicks, lines for three.
         granularity: Granularity,
     },
+    /// Ctrl and a click on this character: open the address there, if any.
+    LinkClicked { column: usize, line: usize },
     /// The pointer moved to this character with the button held.
     SelectionExtended { column: usize, line: usize },
     /// The button was released.
@@ -460,8 +462,12 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
                 }
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
                     if let Some(position) = cursor.position_in(bounds) {
-                        dragging.held = true;
                         let (column, line) = cell_at(position, self.metrics);
+                        if dragging.modifiers.control() {
+                            return publish(Event::LinkClicked { column, line })
+                                .map(Action::and_capture);
+                        }
+                        dragging.held = true;
                         let now = Instant::now();
                         let count = press_count(dragging.last_click, now, column, line);
                         let granularity = match count {
@@ -501,6 +507,16 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
             }
         }
 
+        // Ctrl brings out the underline of a link, and moving over one changes which.
+        let hover = matches!(
+            event,
+            iced::Event::Mouse(mouse::Event::CursorMoved { .. })
+                | iced::Event::Keyboard(iced::keyboard::Event::ModifiersChanged(_))
+        );
+        if hover && dragging.modifiers.control() {
+            return Some(Action::request_redraw());
+        }
+
         let fits = size_for(bounds.size(), self.metrics);
         let has = (self.screen.columns(), self.screen.lines());
         if has == (usize::from(fits.columns), usize::from(fits.lines)) {
@@ -511,11 +527,11 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
 
     fn draw(
         &self,
-        _dragging: &Dragging,
+        dragging: &Dragging,
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let palette = &self.palette.unwrap_or_else(|| Palette::of(theme));
         let metrics = self.metrics;
@@ -563,22 +579,55 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
                 frame.fill_rectangle(origin(column, line, metrics), cell, block);
             }
         });
-        vec![geometry]
+        // Drawn apart from the cache, which only changes with the output.
+        let mut layers = vec![geometry];
+        if let Some(link) = self.link_under(dragging, bounds, cursor) {
+            let mut frame = canvas::Frame::new(renderer, bounds.size());
+            let width = link.columns.len() as f32 * metrics.cell_width;
+            let line = cursor
+                .position_in(bounds)
+                .map_or(0, |position| cell_at(position, metrics).1);
+            let mut at = origin(link.columns.start, line, metrics);
+            at.y += metrics.cell_height - 2.0;
+            frame.fill_rectangle(at, Size::new(width, 1.0), palette.foreground);
+            layers.push(frame.into_geometry());
+        }
+        layers
     }
 
     fn mouse_interaction(
         &self,
-        _dragging: &Dragging,
+        dragging: &Dragging,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if cursor.is_over(bounds) && self.screen.mouse_mode().reporting() {
+        if self.link_under(dragging, bounds, cursor).is_some() {
+            mouse::Interaction::Pointer
+        } else if cursor.is_over(bounds) && self.screen.mouse_mode().reporting() {
             mouse::Interaction::default()
         } else if cursor.is_over(bounds) {
             mouse::Interaction::Text
         } else {
             mouse::Interaction::default()
         }
+    }
+}
+
+impl<Message> Program<'_, Message> {
+    /// The web address under the pointer that Ctrl+click would open. A program that asked for
+    /// the mouse gets the click instead, unless Shift is held.
+    fn link_under(
+        &self,
+        dragging: &Dragging,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<crate::terminal_link::Link> {
+        let modifiers = dragging.modifiers;
+        if !modifiers.control() || (self.screen.mouse_mode().reporting() && !modifiers.shift()) {
+            return None;
+        }
+        let (column, line) = cell_at(cursor.position_in(bounds)?, self.metrics);
+        self.screen.link_at(column, line)
     }
 }
 
@@ -637,25 +686,31 @@ struct Run {
 fn runs(cells: &[Cell]) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     for cell in cells {
-        if cell.character == ' ' && !cell.underline {
+        // The terminal keeps a Tab in the first cell it jumps over: it is blank, not a glyph.
+        let character = if cell.character == '\t' {
+            ' '
+        } else {
+            cell.character
+        };
+        if character == ' ' && !cell.underline {
             continue;
         }
         if let Some(run) = runs.last_mut()
             && run.line == cell.line
             && run.column + run.text.len() == cell.column
             && run.text.is_ascii()
-            && cell.character.is_ascii()
+            && character.is_ascii()
             && run.foreground == cell.foreground
             && run.bold == cell.bold
             && run.underline == cell.underline
         {
-            run.text.push(cell.character);
+            run.text.push(character);
             continue;
         }
         runs.push(Run {
             column: cell.column,
             line: cell.line,
-            text: cell.character.to_string(),
+            text: character.to_string(),
             foreground: cell.foreground,
             bold: cell.bold,
             underline: cell.underline,
@@ -783,6 +838,16 @@ mod tests {
 
         assert_eq!(cell_at(inside, METRICS), (2, 1));
         assert_eq!(cell_at(Point::new(-30.0, 1.0), METRICS), (0, 0));
+    }
+
+    #[test]
+    fn a_tab_is_blank_space_not_a_character_to_draw() {
+        // `modprobe -h` and many tools indent with tabs.
+        let runs = runs(&cells(b"\tmodprobe"));
+
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].text, "modprobe");
+        assert_eq!(runs[0].column, 8);
     }
 
     #[test]

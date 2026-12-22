@@ -1,9 +1,10 @@
 # Dependency policy: permissive licences only. They all combine with the GPL-3.0 licence of this project.
 
 [advisories]
-# None of these are vulnerabilities; they are "unmaintained" notices on crates
-# we do not choose ourselves. Remove each line when its parent moves on.
+# Mostly "unmaintained" notices on crates we do not choose ourselves; each entry says
+# why it is safe. Remove a line when its parent moves on.
 ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek AVX-512 backend only; we do not build with it, and no fixed version exists yet" },
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained notice only; pulled by russh-sftp and suppaftp" },
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser; pulled by iced's text stack (cosmic-text)" },
     { id = "RUSTSEC-2024-0436", reason = "paste; pulled by iced's renderer" },

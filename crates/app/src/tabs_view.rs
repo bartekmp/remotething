@@ -137,7 +137,11 @@ fn view_sized<'a>(
             position,
             split,
             state.split_stacked,
+            state.detached,
         ));
+    }
+    if let Some((_, name)) = &state.renaming {
+        layers = layers.push(rename_dialog(name));
     }
     if let Some(tab) = state.confirming_close.and_then(|id| state.index_of(id)) {
         layers = layers.push(close_question(&state.tabs[tab].title));
@@ -368,7 +372,14 @@ enum SplitItem {
 }
 
 /// The right-click menu of a tab, under the tab, with a catcher for clicks outside it.
-fn tab_menu(tab: &Tab, position: Point, split: SplitItem, stacked: bool) -> Element<'_, Message> {
+fn tab_menu(
+    tab: &Tab,
+    position: Point,
+    split: SplitItem,
+    stacked: bool,
+    detached: bool,
+) -> Element<'_, Message> {
+    let movable = crate::tabs::State::can_move(tab);
     let item = |label: String, message: Message| {
         button(text(label))
             .width(Length::Fill)
@@ -398,6 +409,15 @@ fn tab_menu(tab: &Tab, position: Point, split: SplitItem, stacked: bool) -> Elem
         }
         SplitItem::Nothing => {}
     }
+    items = items.push(item(fl!("tabs-menu-rename"), Message::MenuRenamePressed));
+    if movable {
+        let label = if detached {
+            fl!("tabs-menu-move-back")
+        } else {
+            fl!("tabs-menu-move-out")
+        };
+        items = items.push(item(label, Message::MenuMovePressed));
+    }
     items = items.push(item(fl!("tabs-menu-close"), Message::MenuClosePressed));
     let panel = container(items)
         .width(Length::Fixed(220.0))
@@ -408,6 +428,36 @@ fn tab_menu(tab: &Tab, position: Point, split: SplitItem, stacked: bool) -> Elem
         .on_press(Message::MenuDismissed)
         .on_right_press(Message::MenuDismissed);
     stack![opaque(outside), pin(opaque(panel)).position(position)].into()
+}
+
+/// A field for the name of a tab. It covers the tab so nothing else can be clicked.
+fn rename_dialog(name: &str) -> Element<'_, Message> {
+    let valid = !name.trim().is_empty();
+    let field = theme::input("", name)
+        .id(crate::tabs::RENAME_INPUT)
+        .on_input(Message::RenameTyped)
+        .on_submit_maybe(valid.then_some(Message::RenameSubmitted));
+    let buttons = row![
+        button(text(fl!("tabs-rename-ok")))
+            .style(theme::pill)
+            .on_press_maybe(valid.then_some(Message::RenameSubmitted)),
+        button(text(fl!("tabs-rename-cancel")))
+            .style(theme::pill)
+            .on_press(Message::RenameCancelled),
+    ]
+    .spacing(8);
+    let dialog = container(
+        column![
+            text(fl!("tabs-rename-title")).size(theme::TEXT_TITLE),
+            field,
+            buttons,
+        ]
+        .spacing(theme::GAP),
+    )
+    .width(Length::Fixed(380.0))
+    .padding(theme::PANEL_PADDING)
+    .style(theme::floating);
+    opaque(container(dialog).center(Length::Fill))
 }
 
 /// Asks before a live session is cut. It covers the tab so nothing else can be clicked.
