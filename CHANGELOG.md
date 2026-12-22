@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.4 - 2026-12-22
+
+- Two running copies of the app no longer lose each other's stored passwords or accepted host keys.
+
 ## 0.94.3 - 2026-12-22
 
 - SSH: a remote forward to a host that does not answer no longer freezes the terminal and the files of that connection.

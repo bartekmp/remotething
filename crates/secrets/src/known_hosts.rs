@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::file_store::write_atomically;
+use crate::file_store::{lock_beside, write_atomically};
 use crate::{Error, Result};
 
 /// What the store says about a key a server offered.
@@ -41,15 +41,7 @@ struct FileContent {
 impl KnownHosts {
     /// Reads the file. A missing file is an empty store.
     pub fn load(path: &Path) -> Result<Self> {
-        let keys = match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let content: FileContent =
-                    toml::from_str(&text).map_err(|error| Error::Backend(error.to_string()))?;
-                content.hosts
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
-            Err(error) => return Err(Error::Backend(error.to_string())),
-        };
+        let keys = read_keys(path)?;
         Ok(Self {
             path: path.to_path_buf(),
             keys,
@@ -80,21 +72,36 @@ impl KnownHosts {
 
     /// Accepts a key for a host, replacing any earlier one, and saves the file.
     pub fn trust(&mut self, host: &str, port: u16, key: &str) -> Result<()> {
-        let mut keys = self.keys.clone();
-        keys.insert(entry_name(host, port), key.to_string());
-
-        let content = FileContent { hosts: keys };
-        let text = toml::to_string(&content).map_err(|error| Error::Backend(error.to_string()))?;
         if let Some(directory) = self.path.parent() {
             std::fs::create_dir_all(directory)
                 .map_err(|error| Error::Backend(error.to_string()))?;
         }
+        // Another running copy of the app may have accepted keys since this one read the file.
+        let _lock = lock_beside(&self.path).map_err(|error| Error::Backend(error.to_string()))?;
+        let mut keys = read_keys(&self.path)?;
+        keys.insert(entry_name(host, port), key.to_string());
+
+        let content = FileContent { hosts: keys };
+        let text = toml::to_string(&content).map_err(|error| Error::Backend(error.to_string()))?;
         write_atomically(&self.path, text.as_bytes())
             .map_err(|error| Error::Backend(error.to_string()))?;
 
         // Memory follows the file, never the other way round.
         self.keys = content.hosts;
         Ok(())
+    }
+}
+
+/// The keys in the file; none when there is no file.
+fn read_keys(path: &Path) -> Result<BTreeMap<String, String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let content: FileContent =
+                toml::from_str(&text).map_err(|error| Error::Backend(error.to_string()))?;
+            Ok(content.hosts)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(Error::Backend(error.to_string())),
     }
 }
 
@@ -116,6 +123,25 @@ mod tests {
 
     fn store(directory: &tempfile::TempDir) -> KnownHosts {
         KnownHosts::load(&directory.path().join("known_hosts.toml")).unwrap()
+    }
+
+    #[test]
+    fn two_running_copies_keep_each_others_keys() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut first, mut second) = (store(&directory), store(&directory));
+
+        first.trust("one.example.net", 22, KEY).unwrap();
+        second.trust("two.example.net", 22, OTHER_KEY).unwrap();
+
+        let reloaded = store(&directory);
+        assert_eq!(
+            reloaded.check("one.example.net", 22, KEY),
+            HostKeyVerdict::Trusted
+        );
+        assert_eq!(
+            reloaded.check("two.example.net", 22, OTHER_KEY),
+            HostKeyVerdict::Trusted
+        );
     }
 
     #[test]
