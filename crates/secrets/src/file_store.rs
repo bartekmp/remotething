@@ -114,20 +114,8 @@ impl FileStore {
 
     /// Opens an existing store file with its master password.
     pub fn open(path: &Path, master_password: &Secret) -> Result<FileStore> {
-        let text = fs::read_to_string(path).map_err(|error| io_error(path, error))?;
-        let envelope: Envelope = toml::from_str(&text)
-            .map_err(|error| Error::Backend(format!("{} is damaged: {error}", path.display())))?;
-        if envelope.version != FORMAT_VERSION {
-            return Err(Error::Backend(format!(
-                "{} has format version {}, this app reads version {FORMAT_VERSION}",
-                path.display(),
-                envelope.version
-            )));
-        }
-
+        let envelope = read_envelope(path)?;
         let salt: [u8; SALT_LENGTH] = decode_exact(&envelope.salt, path)?;
-        let nonce: [u8; NONCE_LENGTH] = decode_exact(&envelope.nonce, path)?;
-        let ciphertext = hex::decode(&envelope.ciphertext).map_err(|_| damaged(path))?;
         let cost = Cost {
             memory_kib: envelope.memory_kib,
             iterations: envelope.iterations,
@@ -138,22 +126,7 @@ impl FileStore {
         }
 
         let key = derive_key(master_password, &salt, cost)?;
-        let payload = Payload {
-            msg: &ciphertext,
-            aad: ASSOCIATED_DATA,
-        };
-        // A wrong password and a tampered file fail the same way, by design of the cipher.
-        let plaintext = cipher(&key)
-            .decrypt(&XNonce::from(nonce), payload)
-            .map(Zeroizing::new)
-            .map_err(|_| Error::WrongPassword)?;
-
-        let text = std::str::from_utf8(&plaintext).map_err(|_| damaged(path))?;
-        let stored: BTreeMap<String, String> = toml::from_str(text).map_err(|_| damaged(path))?;
-        let secrets = stored
-            .into_iter()
-            .map(|(id, secret)| (id, Secret::new(secret)))
-            .collect();
+        let secrets = unseal(&envelope, &key, path)?;
 
         Ok(FileStore {
             path: path.to_path_buf(),
@@ -169,6 +142,25 @@ impl FileStore {
         self.secrets
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Applies one change to what the file holds now, so another running copy of the app
+    /// that wrote it since keeps its changes.
+    fn change(&self, apply: impl FnOnce(&mut BTreeMap<String, Secret>)) -> Result<()> {
+        let mut secrets = self.secrets();
+        let _lock = lock_beside(&self.path).map_err(|error| io_error(&self.path, error))?;
+        // A file that is gone is written again from memory. One that another password made
+        // cannot be read with our key, and is left alone.
+        let mut updated = if self.path.exists() {
+            unseal(&read_envelope(&self.path)?, &self.key, &self.path)?
+        } else {
+            secrets.clone()
+        };
+        apply(&mut updated);
+        // Memory changes only once the file has: the two never disagree.
+        self.write(&updated)?;
+        *secrets = updated;
+        Ok(())
     }
 
     /// Encrypts the whole map under a new nonce and replaces the file in one rename.
@@ -212,26 +204,52 @@ impl SecretStore for FileStore {
     }
 
     fn set(&self, credential_id: &str, secret: &Secret) -> Result<()> {
-        let mut secrets = self.secrets();
-        let mut updated = secrets.clone();
-        updated.insert(credential_id.to_string(), secret.clone());
-        // Memory changes only once the file has: the two never disagree.
-        self.write(&updated)?;
-        *secrets = updated;
-        Ok(())
+        self.change(|secrets| {
+            secrets.insert(credential_id.to_string(), secret.clone());
+        })
     }
 
     fn delete(&self, credential_id: &str) -> Result<()> {
-        let mut secrets = self.secrets();
-        if !secrets.contains_key(credential_id) {
-            return Ok(());
-        }
-        let mut updated = secrets.clone();
-        updated.remove(credential_id);
-        self.write(&updated)?;
-        *secrets = updated;
-        Ok(())
+        self.change(|secrets| {
+            secrets.remove(credential_id);
+        })
     }
+}
+
+fn read_envelope(path: &Path) -> Result<Envelope> {
+    let text = fs::read_to_string(path).map_err(|error| io_error(path, error))?;
+    let envelope: Envelope = toml::from_str(&text)
+        .map_err(|error| Error::Backend(format!("{} is damaged: {error}", path.display())))?;
+    if envelope.version != FORMAT_VERSION {
+        return Err(Error::Backend(format!(
+            "{} has format version {}, this app reads version {FORMAT_VERSION}",
+            path.display(),
+            envelope.version
+        )));
+    }
+    Ok(envelope)
+}
+
+/// Decrypts the secrets of a file.
+fn unseal(envelope: &Envelope, key: &Key, path: &Path) -> Result<BTreeMap<String, Secret>> {
+    let nonce: [u8; NONCE_LENGTH] = decode_exact(&envelope.nonce, path)?;
+    let ciphertext = hex::decode(&envelope.ciphertext).map_err(|_| damaged(path))?;
+    let payload = Payload {
+        msg: &ciphertext,
+        aad: ASSOCIATED_DATA,
+    };
+    // A wrong password and a tampered file fail the same way, by design of the cipher.
+    let plaintext = cipher(key)
+        .decrypt(&XNonce::from(nonce), payload)
+        .map(Zeroizing::new)
+        .map_err(|_| Error::WrongPassword)?;
+
+    let text = std::str::from_utf8(&plaintext).map_err(|_| damaged(path))?;
+    let stored: BTreeMap<String, String> = toml::from_str(text).map_err(|_| damaged(path))?;
+    Ok(stored
+        .into_iter()
+        .map(|(id, secret)| (id, Secret::new(secret)))
+        .collect())
 }
 
 fn derive_key(master_password: &Secret, salt: &[u8], cost: Cost) -> Result<Key> {
@@ -276,6 +294,16 @@ fn damaged(path: &Path) -> Error {
 
 fn io_error(path: &Path, error: std::io::Error) -> Error {
     Error::Backend(format!("cannot access {}: {error}", path.display()))
+}
+
+/// Waits until no other copy of the app is changing `path`; it may again once the result is
+/// dropped. The lock is on a file of its own, as the target is replaced on every write.
+pub(crate) fn lock_beside(path: &Path) -> std::io::Result<File> {
+    let mut lock = path.as_os_str().to_owned();
+    lock.push(".lock");
+    let lock = create_private(Path::new(&lock))?;
+    lock.lock()?;
+    Ok(lock)
 }
 
 /// Writes beside the target, flushes to disk, then renames over it.
@@ -346,6 +374,41 @@ mod tests {
             Some("pässwörd \"quoted\"\nline two")
         );
         assert_eq!(text(reopened.get("cred-none").unwrap()), None);
+    }
+
+    #[test]
+    fn two_running_copies_keep_each_others_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = store_path(&directory);
+        let first = FileStore::create(&path, &secret("master")).unwrap();
+        first.set("old", &secret("0")).unwrap();
+        let second = FileStore::open(&path, &secret("master")).unwrap();
+
+        first.set("one", &secret("1")).unwrap();
+        second.set("two", &secret("2")).unwrap();
+        first.delete("old").unwrap();
+        second.set("three", &secret("3")).unwrap();
+
+        let reopened = FileStore::open(&path, &secret("master")).unwrap();
+        assert!(reopened.get("one").unwrap().is_some());
+        assert!(reopened.get("two").unwrap().is_some());
+        assert!(reopened.get("three").unwrap().is_some());
+        assert!(reopened.get("old").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_store_replaced_by_another_one_is_not_overwritten() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = store_path(&directory);
+        let first = FileStore::create(&path, &secret("master")).unwrap();
+        fs::remove_file(&path).unwrap();
+        let other = FileStore::create(&path, &secret("different")).unwrap();
+        other.set("theirs", &secret("1")).unwrap();
+
+        assert!(first.set("mine", &secret("2")).is_err());
+
+        let reopened = FileStore::open(&path, &secret("different")).unwrap();
+        assert!(reopened.get("theirs").unwrap().is_some());
     }
 
     #[test]
