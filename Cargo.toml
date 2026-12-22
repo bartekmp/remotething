@@ -3,13 +3,12 @@ resolver = "3"
 members = ["crates/app", "crates/capture", "crates/core", "crates/files", "crates/rdp", "crates/remote", "crates/secrets", "crates/vnc", "xtask"]
 
 [workspace.package]
-version = "0.94.1"
+version = "0.94.2"
 edition = "2024"
 publish = false
 authors = ["bartekmp"]
 license = "GPL-3.0-only"
 repository = "https://github.com/bartekmp/remotething"
-homepage = "https://github.com/bartekmp/remotething"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
