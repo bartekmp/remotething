@@ -64,16 +64,18 @@ impl client::Handler for Handler {
                 .await;
             return Ok(());
         };
-        match tokio::net::TcpStream::connect((host.as_str(), port)).await {
-            Ok(mut local) => {
-                reply.accept().await;
-                tokio::spawn(async move {
+        // On the side: the connection's own loop waits for this function, and a target that
+        // does not answer would hold up everything else on the connection.
+        tokio::spawn(async move {
+            match tokio::net::TcpStream::connect((host.as_str(), port)).await {
+                Ok(mut local) => {
+                    reply.accept().await;
                     let _ =
                         tokio::io::copy_bidirectional(&mut local, &mut channel.into_stream()).await;
-                });
+                }
+                Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
             }
-            Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
-        }
+        });
         Ok(())
     }
 

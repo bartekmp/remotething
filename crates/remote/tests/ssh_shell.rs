@@ -1095,3 +1095,44 @@ async fn a_wrong_putty_passphrase_is_not_a_request_for_one() {
         result.err()
     );
 }
+
+/// A port that never answers: its queue of waiting clients is full, so Linux drops new ones.
+#[cfg(target_os = "linux")]
+async fn silent_port() -> (tokio::net::TcpListener, Vec<TcpStream>, u16) {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(1).unwrap();
+    let address = listener.local_addr().unwrap();
+    let mut waiting = Vec::new();
+    while let Ok(Ok(client)) =
+        tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(address)).await
+    {
+        waiting.push(client);
+    }
+    (listener, waiting, address.port())
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_remote_forward_to_a_silent_host_does_not_freeze_the_shell() {
+    let (_listener, _waiting, target) = silent_port().await;
+    let mut shell = connected_shell().await;
+    let forward = shell
+        .connection
+        .forward_remote(0, "127.0.0.1".to_string(), target)
+        .await
+        .unwrap();
+
+    let _client = TcpStream::connect(("127.0.0.1", forward.local_port()))
+        .await
+        .unwrap();
+    // Time for the server to pass the client on, so the connection attempt is under way.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    shell
+        .input
+        .send(ShellInput::Data(b"still here\n".to_vec()))
+        .await
+        .unwrap();
+    read_until(&mut shell, "echo still here").await;
+}
