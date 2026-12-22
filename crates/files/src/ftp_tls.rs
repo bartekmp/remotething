@@ -46,6 +46,9 @@ pub(crate) type Finding = Arc<Mutex<Option<Error>>>;
 
 /// A TLS configuration that only trusts the certificate pinned for `host`:`port`.
 /// When it does not, the handshake fails and `finding` says why.
+// The ring provider has no post-quantum key exchange; the pin, not the exchange, is what is
+// trusted here, and the FTP server picks what it supports.
+#[allow(deprecated)]
 pub(crate) fn pinned_config(
     known: KnownHosts,
     host: &str,
@@ -158,6 +161,7 @@ mod tests {
     }
 
     /// A verifier that has `trusted` pinned for `ftp:21`, and the place it reports to.
+    #[allow(deprecated)]
     fn verifier(trusted: Option<&[u8]>) -> (tempfile::TempDir, PinnedCertificate, Finding) {
         let directory = tempfile::tempdir().unwrap();
         let mut known = KnownHosts::load(&directory.path().join("known_hosts.toml")).unwrap();

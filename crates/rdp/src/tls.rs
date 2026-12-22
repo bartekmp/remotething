@@ -24,6 +24,9 @@ const PIN_PREFIX: &str = "rdp-cert-sha256:";
 /// Any certificate is accepted here: RDP servers mostly use self-signed ones.
 /// The handshake signatures are still verified against it, so the peer must hold
 /// its key. The caller pins it with [`check`] before sending any credential.
+// The ring provider has no post-quantum key exchange; the pin, not the exchange, is what is
+// trusted here, and the RDP server picks what it supports.
+#[allow(deprecated)]
 pub(crate) fn upgrade(tcp: TcpStream, host: &str) -> Result<(Stream, Vec<u8>, Vec<u8>)> {
     let protocol = |error: &dyn std::fmt::Display| Error::Protocol(format!("TLS: {error}"));
     let provider = Arc::new(rustls::crypto::ring::default_provider());

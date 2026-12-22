@@ -19,7 +19,7 @@ use nfs3_client::nfs3_types::nfs3::{
 };
 use nfs3_client::nfs3_types::portmap::IPPROTO_TCP;
 use nfs3_client::nfs3_types::rpc::{auth_unix, opaque_auth};
-use nfs3_client::nfs3_types::xdr_codec::Opaque;
+use nfs3_client::nfs3_types::xdr_codec::{BoundedOpaque, Opaque};
 use nfs3_client::tokio::{TokioConnector, TokioIo};
 use nfs3_client::{MountClient, Nfs3Connection, Nfs3ConnectionBuilder, PortmapperClient, RpcError};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -87,11 +87,12 @@ impl NfsFs {
             .ok_or_else(|| Error::Unavailable("the host name has no address".to_string()))?;
         let credential = opaque_auth::auth_unix(&auth_unix {
             stamp: 0,
-            machinename: Opaque::borrowed(b"remotething"),
+            machinename: BoundedOpaque::from_array(b"remotething"),
             uid: settings.uid,
             gid: settings.gid,
-            gids: Vec::new(),
-        });
+            gids: Default::default(),
+        })
+        .map_err(|error| Error::Unavailable(error.to_string()))?;
         let exports = list_exports(address, &credential)
             .await
             .map_err(|error| Error::Unavailable(error.to_string()))?;
