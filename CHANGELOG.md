@@ -5,6 +5,11 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 0.94.3 - 2026-12-22
+
+- SSH: a remote forward to a host that does not answer no longer freezes the terminal and the files of that connection.
+- SSH: a very long paste no longer hangs the terminal while the server echoes it.
+
 ## 0.94.2 - 2026-12-22
 
 - No change for users: the build metadata no longer repeats the project address.
