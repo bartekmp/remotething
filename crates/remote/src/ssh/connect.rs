@@ -230,10 +230,7 @@ pub(super) async fn establish(
 
     let handshake = match through {
         None => {
-            let address = (endpoint.host.as_str(), endpoint.port);
-            let tcp = TcpStream::connect(address)
-                .await
-                .map_err(|error| unreachable(endpoint, error))?;
+            let tcp = dial(endpoint).await?;
             if let Ok(mut details) = details.lock() {
                 details.peer = tcp.peer_addr().ok();
             }
@@ -272,6 +269,16 @@ pub(super) async fn establish(
 
     sign_in(&mut session, auth).await?;
     Ok(session)
+}
+
+async fn dial(endpoint: &Endpoint) -> Result<TcpStream> {
+    let tcp = TcpStream::connect((endpoint.host.as_str(), endpoint.port))
+        .await
+        .map_err(|error| unreachable(endpoint, error))?;
+    // Each key press goes out at once instead of waiting for the one before to be confirmed.
+    // Without this the connection still works, only slower.
+    let _ = tcp.set_nodelay(true);
+    Ok(tcp)
 }
 
 fn unreachable(endpoint: &Endpoint, error: impl std::fmt::Display) -> Error {
@@ -490,5 +497,16 @@ mod tests {
             in_login_shell("echo 'hi'"),
             r#"exec "$SHELL" -l -i -c 'echo '\''hi'\'''"#
         );
+    }
+
+    #[tokio::test]
+    async fn key_presses_are_not_held_back() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = Endpoint {
+            host: "127.0.0.1".to_string(),
+            port: listener.local_addr().unwrap().port(),
+        };
+
+        assert!(dial(&endpoint).await.unwrap().nodelay().unwrap());
     }
 }

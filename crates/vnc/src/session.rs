@@ -121,15 +121,23 @@ pub struct Session {
 
 /// Connects over TCP, signs in and starts the session.
 pub async fn connect(target: Target) -> Result<Session> {
-    let stream = TcpStream::connect((target.host.as_str(), target.port))
-        .await
-        .map_err(|error| Error::Unreachable {
-            host: target.host.clone(),
-            port: target.port,
-            reason: error.to_string(),
-        })?;
+    let stream = dial(&target.host, target.port).await?;
     let peer = stream.peer_addr().ok();
     connect_over(stream, target.password, target.quality, peer).await
+}
+
+async fn dial(host: &str, port: u16) -> Result<TcpStream> {
+    let stream = TcpStream::connect((host, port))
+        .await
+        .map_err(|error| Error::Unreachable {
+            host: host.to_string(),
+            port,
+            reason: error.to_string(),
+        })?;
+    // Input goes out at once instead of waiting for what was sent before to be confirmed.
+    // Without this the connection still works, only slower.
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
 }
 
 /// Signs in over `stream`, which can be any connection to a VNC server, and starts the session.
@@ -447,5 +455,13 @@ mod tests {
     #[test]
     fn other_errors_keep_their_message() {
         assert!(closed_reason(&VncError::General("boom".to_string())).contains("boom"));
+    }
+
+    #[tokio::test]
+    async fn input_is_not_held_back() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        assert!(dial("127.0.0.1", port).await.unwrap().nodelay().unwrap());
     }
 }
