@@ -18,6 +18,8 @@ pub const MAX_ENTRIES: usize = 50;
 pub const MAX_BYTES: usize = 1024 * 1024;
 
 const NONCE_LENGTH: usize = 24;
+/// What the cipher adds to a text, to tell when it was altered.
+const TAG_LENGTH: usize = 16;
 
 struct Sealed {
     id: u64,
@@ -57,6 +59,8 @@ impl ClipHistory {
         let same: Option<u64> = self
             .entries
             .iter()
+            // Only a text of the same length can be the same: the others stay encrypted.
+            .filter(|entry| entry.ciphertext.len() == text.len() + TAG_LENGTH)
             .find(|entry| self.open(entry).is_some_and(|kept| *kept == text))
             .map(|entry| entry.id);
         if let Some(id) = same {
