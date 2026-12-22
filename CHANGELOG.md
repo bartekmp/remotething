@@ -5,23 +5,14 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
-## 0.94.7 - 2026-12-22
+## 1.0.0 - 2026-12-22
 
 - A crash while settings are being saved can no longer leave a broken settings file.
 - The clipboard history no longer slows down copying when it holds large texts.
-
-## 0.94.5 - 2026-12-22
-
 - Typing in terminals and remote desktops reacts faster on slow connections: every key press goes out at once.
 - Remote desktops: moving the mouse while the connection is behind no longer leaves a key held down.
 - VNC: an idle session wakes the processor far less often.
-
-## 0.94.4 - 2026-12-22
-
 - Two running copies of the app no longer lose each other's stored passwords or accepted host keys.
-
-## 0.94.3 - 2026-12-22
-
 - SSH: a remote forward to a host that does not answer no longer freezes the terminal and the files of that connection.
 - SSH: a very long paste no longer hangs the terminal while the server echoes it.
 
