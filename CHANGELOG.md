@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.1.2 - 2026-12-23
+
+- No change for users: the code of the tabs is split into smaller files.
+
 ## 1.1.1 - 2026-12-23
 
 - VNC: connecting to something that never answers now stops after 20 seconds with a reason, instead of waiting forever.
