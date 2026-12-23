@@ -39,7 +39,7 @@ If the server can change its desktop size, which most can (TigerVNC, wayvnc and 
 
 ## Clipboard sharing
 
-Set **Clipboard sharing** to **Off** in the properties panel for a server you do not trust, or on a folder for everything inside it. It is on without a choice, and a change applies from the next connection. When it is off, what you copy on this computer is not sent to the server, and what is copied there does not reach your clipboard. **Copy** and **Paste** in the Clipboard panel still work.
+Set **Clipboard sharing** to **Off** in the properties panel for a server you do not trust, or on a folder for everything inside it. It is on without a choice, and a change applies from the next connection. When it is off, what you copy on this computer is not sent to the server, and what is copied there does not reach your clipboard. Nothing copied there is recorded, and the tab has no **Clipboard** button.
 
 ## Quality
 

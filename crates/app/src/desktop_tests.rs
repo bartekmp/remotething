@@ -665,6 +665,7 @@ fn nothing_is_shared_by_itself_when_the_clipboard_is_off() {
         &mut fixture.context(),
     );
     assert_eq!(picture.units(), 0);
-    // It can still be copied from the panel, on purpose.
-    assert_eq!(state.clips.history.len(), 1);
+    // Nothing is kept either: there is no Clipboard panel to show it.
+    assert!(state.clips.history.is_empty());
+    assert!(crate::desktop_view::shared_clips(&state).is_none());
 }

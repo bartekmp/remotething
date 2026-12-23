@@ -576,6 +576,7 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             }
             Task::none()
         }
+        Message::Clipboard(_) if !state.connection.desktop_clipboard => Task::none(),
         Message::Clipboard(text) => {
             let Stage::Connected(live) = &mut state.stage else {
                 return Task::none();
@@ -587,10 +588,6 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
                 .is_some_and(|sent| sent.replace("\r\n", "\n") == text.replace("\r\n", "\n"));
             if !is_echo {
                 state.clips.record(&text);
-            }
-            // The panel of the tab still has the text, to be copied on purpose.
-            if !state.connection.desktop_clipboard {
-                return Task::none();
             }
             // Remembered, so the next look at the local clipboard does not send it back.
             live.clipboard = Some(text.clone());

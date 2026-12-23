@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.1.3 - 2026-12-23
+
+- Remote desktops: with clipboard sharing off, nothing copied there is recorded and the Clipboard button is gone.
+
 ## 1.1.2 - 2026-12-23
 
 - No change for users: the code of the tabs is split into smaller files.

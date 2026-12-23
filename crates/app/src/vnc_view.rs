@@ -38,7 +38,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
         )),
         Stage::Connected(live) => with_status_bar(
             live,
-            &state.clips,
+            shared_clips(state),
             &state.connection.host,
             route(state),
             state.connection.desktop_quality,
@@ -92,9 +92,14 @@ fn route(state: &State) -> Option<String> {
     (!hops.is_empty()).then(|| fl!("details-via", hosts = hops.join(" → ")))
 }
 
+/// The Clipboard panel, unless clipboard sharing is off for this connection.
+pub(crate) fn shared_clips(state: &State) -> Option<&clipboard_panel::State> {
+    state.connection.desktop_clipboard.then_some(&state.clips)
+}
+
 fn with_status_bar<'a>(
     live: &'a Live,
-    clips: &'a clipboard_panel::State,
+    clips: Option<&'a clipboard_panel::State>,
     host: &str,
     via: Option<String>,
     quality: remotething_core::Quality,
@@ -114,10 +119,12 @@ fn with_status_bar<'a>(
         };
         actions.push((label, Message::RecordPressed));
     }
-    actions.push((
-        clips.button_label(),
-        Message::Clips(clipboard_panel::Message::Toggled),
-    ));
+    if let Some(clips) = clips {
+        actions.push((
+            clips.button_label(),
+            Message::Clips(clipboard_panel::Message::Toggled),
+        ));
+    }
     let bar = Bar {
         summary: format!("{host} · {} × {}", live.size.0, live.size.1),
         live: live_rate(live),
@@ -133,7 +140,10 @@ fn with_status_bar<'a>(
         .on_resize(Message::AreaChanged);
     let popup =
         crate::send_keys_view::view(&live.send_keys).map(|panel| panel.map(Message::SendKeys));
-    let body = clipboard_panel::over(room.into(), clips, Message::Clips);
+    let body = match clips {
+        Some(clips) => clipboard_panel::over(room.into(), clips, Message::Clips),
+        None => room.into(),
+    };
     status_bar::view_with_popup(body, bar, Message::DetailsToggled, popup)
 }
 
