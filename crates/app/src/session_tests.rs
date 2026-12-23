@@ -1,6 +1,7 @@
 //! Tests of `session.rs`.
 
 use crate::preferences::Preferences;
+use crate::program_tab_name::{PROGRAM_NAME_LIMIT, clean_title};
 use crate::terminal_mouse;
 use remotething_core::{Credential, Protocol, Quality};
 use remotething_secrets::MemoryStore;
@@ -62,6 +63,7 @@ impl Fixture {
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
             desktop_clipboard: true,
+            program_tab_name: None,
         };
         State::start(connection, &self.context()).0
     }
@@ -116,6 +118,7 @@ fn a_typed_user_name_is_not_asked_for_again() {
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
         desktop_clipboard: true,
+        program_tab_name: None,
     };
 
     let typed = Some("ops".to_string());
@@ -540,6 +543,7 @@ fn connection_with_jump(jump: &str) -> ResolvedConnection {
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
         desktop_clipboard: true,
+        program_tab_name: None,
     }
 }
 
@@ -1027,6 +1031,7 @@ fn wsl_connection() -> ResolvedConnection {
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
         desktop_clipboard: true,
+        program_tab_name: None,
     }
 }
 
@@ -1093,4 +1098,51 @@ fn a_wsl_terminal_names_the_distribution_in_the_strip() {
     assert_eq!(bar.summary, "WSL · Ubuntu");
     assert!(bar.details.iter().any(|(_, value)| value == "WSL"));
     assert!(!bar.details.iter().any(|(_, value)| value.contains("ssh")));
+}
+
+fn named_after_program(on: bool) -> (Fixture, State) {
+    let mut fixture = Fixture::new();
+    let mut connection = wsl_connection();
+    connection.program_tab_name = Some(on);
+    let (mut state, _task) = State::start(connection, &fixture.context());
+    let _input = state.connect_for_test();
+    let title = b"\x1b]0;vim notes.txt\x07".to_vec();
+    fixture.send(&mut state, Message::Shell(ShellEvent::Output(title)));
+    (fixture, state)
+}
+
+#[test]
+fn the_tab_name_is_the_title_the_shell_sets_until_the_program_in_front_is_known() {
+    let (mut fixture, mut state) = named_after_program(true);
+    assert_eq!(state.program_tab_name().as_deref(), Some("vim notes.txt"));
+
+    let program = ShellEvent::Foreground("htop".to_string());
+    fixture.send(&mut state, Message::Shell(program));
+    assert_eq!(state.program_tab_name().as_deref(), Some("htop"));
+
+    fixture.send(&mut state, Message::Shell(ShellEvent::Closed(Some(0))));
+    assert_eq!(state.program_tab_name(), None);
+}
+
+#[test]
+fn a_connection_can_refuse_the_name_of_the_program_that_the_app_asks_for() {
+    let (_fixture, mut state) = named_after_program(false);
+    let mut preferences = Preferences::default();
+    preferences.features.program_tab_names = true;
+    crate::features::apply(&preferences, std::path::Path::new("connections.toml"));
+
+    assert_eq!(state.program_tab_name(), None);
+    // Without a choice of its own it follows the app.
+    state.connection.program_tab_name = None;
+    assert_eq!(state.program_tab_name().as_deref(), Some("vim notes.txt"));
+}
+
+#[test]
+fn a_title_from_a_server_is_cleaned_and_cut() {
+    assert_eq!(clean_title("a\u{202e}b\tc\u{7}"), Some("abc".to_string()));
+    assert_eq!(clean_title("  \u{200b} "), None);
+    assert_eq!(
+        clean_title(&"x".repeat(500)).unwrap().len(),
+        PROGRAM_NAME_LIMIT
+    );
 }

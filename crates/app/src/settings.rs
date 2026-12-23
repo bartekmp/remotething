@@ -119,6 +119,7 @@ pub enum Message {
     KeystrokesToggled(bool),
     EveryRecordingToggled(bool),
     FollowTerminalToggled(bool),
+    ProgramTabNamesToggled(bool),
     /// "Change…" on the folder of a feature.
     FolderChangePressed(FolderKind),
     /// "Default" on the folder of a feature.
@@ -250,6 +251,10 @@ pub fn update(preferences: &mut Preferences, message: Message) -> Event {
         }
         Message::KeystrokesToggled(on) => {
             preferences.features.record_keystrokes = on;
+            Event::Changed
+        }
+        Message::ProgramTabNamesToggled(on) => {
+            preferences.features.program_tab_names = on;
             Event::Changed
         }
         Message::FollowTerminalToggled(on) => {
@@ -486,6 +491,12 @@ fn features(preferences: &Preferences) -> Element<'_, Message> {
                     .on_toggle(Message::KeystrokesToggled),
             );
     }
+    switches = switches.push(
+        checkbox(features.program_tab_names)
+            .style(crate::theme::check)
+            .label(fl!("settings-feature-program-tab-names"))
+            .on_toggle(Message::ProgramTabNamesToggled),
+    );
     switches = switches.push(
         checkbox(features.follow_terminal_theme)
             .style(crate::theme::check)

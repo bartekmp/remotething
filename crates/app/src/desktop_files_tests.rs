@@ -44,6 +44,7 @@ impl Fixture {
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
             desktop_clipboard: true,
+            program_tab_name: None,
         };
         let context = Context {
             store: &self.store,

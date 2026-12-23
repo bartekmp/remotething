@@ -82,6 +82,8 @@ pub(crate) struct Tab {
     pub(crate) content: Content,
     /// What was typed to open this tab, while the connection is not in the tree.
     pub(crate) unsaved: Option<QuickTarget>,
+    /// Whether the user typed the title. It then stays, whatever program runs.
+    pub(crate) renamed: bool,
 }
 
 /// A screen of the app that lives in a tab: it is switched to and closed like a session.
@@ -192,6 +194,7 @@ impl State {
             title,
             content,
             unsaved: None,
+            renamed: false,
         });
         self.active = self.tabs.len() - 1;
         task
@@ -199,9 +202,9 @@ impl State {
 
     /// The title of the tab being carried, once the pointer has left it: for the ghost that
     /// follows the pointer.
-    pub fn carried_title(&self) -> Option<&str> {
+    pub fn carried_title(&self) -> Option<String> {
         let index = self.index_of(self.dragged?)?;
-        (self.hovered != Some(index)).then(|| self.tabs[index].title.as_str())
+        (self.hovered != Some(index)).then(|| self.tabs[index].name())
     }
 
     /// How many tabs are open.
@@ -238,6 +241,7 @@ impl State {
             title,
             content: Content::Page(page),
             unsaved: None,
+            renamed: false,
         });
         self.active = self.tabs.len() - 1;
     }
@@ -268,6 +272,7 @@ impl State {
             title,
             content,
             unsaved: Some(target),
+            renamed: false,
         });
         self.active = self.tabs.len() - 1;
         task
@@ -281,6 +286,7 @@ impl State {
             title: fl!("tabs-new"),
             content: Content::Launcher(String::new()),
             unsaved: None,
+            renamed: false,
         };
         // In a split view the panes are in tab order, so the new tab goes right after the
         // one in front to take over its pane rather than jump to the other side.
@@ -378,6 +384,16 @@ impl State {
 }
 
 impl Tab {
+    /// What the tab is called: the name the user typed, the running program when the tab
+    /// follows it, or else the name of the connection.
+    pub(crate) fn name(&self) -> String {
+        let program = match &self.content {
+            Content::Session(session) if !self.renamed => session.program_tab_name(),
+            _ => None,
+        };
+        program.unwrap_or_else(|| self.title.clone())
+    }
+
     /// Whether closing this tab would cut a connection.
     fn is_live(&self) -> bool {
         match &self.content {

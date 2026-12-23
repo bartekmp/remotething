@@ -120,6 +120,9 @@ pub struct Settings {
     /// Name of the terminal colour theme for this terminal. `None` follows the app's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_theme: Option<String>,
+    /// Whether a terminal's tab is named after the running program. `None` follows the app's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_tab_name: Option<bool>,
     /// A command an SSH session runs instead of the login shell, for example `tmux new -A -s main`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_command: Option<String>,

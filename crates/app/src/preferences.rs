@@ -210,6 +210,9 @@ pub struct Features {
     /// Whether the Theme list offers "Follow the terminal theme".
     #[serde(default, skip_serializing_if = "is_false")]
     pub follow_terminal_theme: bool,
+    /// Whether the tab of a terminal is named after the running program.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub program_tab_names: bool,
 }
 
 impl Features {
@@ -435,6 +438,7 @@ mod tests {
                 record_keystrokes: false,
                 record_every_session: true,
                 follow_terminal_theme: true,
+                program_tab_names: true,
             },
             folders: Folders {
                 screenshots: Some(PathBuf::from("/data/shots")),

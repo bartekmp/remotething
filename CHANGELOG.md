@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-23
+
+- Tabs: the tab of a terminal can be named after the running program. Off by default; set it for the app, a folder or a connection.
+
 ## 1.1.4 - 2026-12-23
 
 - Tabs: "Show beside the front tab" is now **Split right** and **Split left**, and the tab goes to that side.

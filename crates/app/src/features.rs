@@ -46,6 +46,12 @@ pub(crate) fn apply(preferences: &Preferences, connections_file: &Path) {
     });
 }
 
+/// Whether the tab of a terminal is named after the running program, unless its connection
+/// says otherwise.
+pub(crate) fn program_tab_names() -> bool {
+    SWITCHES.with(|switches| switches.borrow().features.program_tab_names)
+}
+
 /// Whether screenshots can be taken.
 pub(crate) fn screenshots() -> bool {
     SWITCHES.with(|switches| switches.borrow().features.screenshots)

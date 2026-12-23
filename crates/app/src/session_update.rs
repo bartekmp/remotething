@@ -32,6 +32,8 @@ use crate::terminal_view;
 
 pub(crate) struct Live {
     pub(crate) screen: Screen,
+    /// The program in front, for a shell on this machine that has told it.
+    pub(crate) foreground: Option<String>,
     pub(crate) cache: Cache,
     pub(crate) input: mpsc::Sender<ShellInput>,
     /// A paste waiting for a yes or no, because it is long or has line breaks.
@@ -75,6 +77,7 @@ impl Live {
             cache: Cache::new(),
             input,
             pending_paste: None,
+            foreground: None,
             files: None,
             forwards: forwards::Active::default(),
             search: None,
@@ -457,6 +460,12 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
         Message::ForwardsStarted(started) => {
             if let (Stage::Connected(live), Some(active)) = (&mut state.stage, started.take()) {
                 live.forwards = active;
+            }
+            Task::none()
+        }
+        Message::Shell(ShellEvent::Foreground(program)) => {
+            if let Stage::Connected(live) = &mut state.stage {
+                live.foreground = Some(program);
             }
             Task::none()
         }

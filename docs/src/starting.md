@@ -58,6 +58,7 @@ A folder cannot be dropped into itself or into one of its own sub-folders. Folde
 | Window size while resizing | A translucent box in the top right corner shows the window size in pixels and, with a terminal in front, its columns × lines. It goes away a moment after you stop |
 | Reorder | Drag a tab onto another tab. The carried tab lifts off the bar, the tab under it is outlined, and the tab that landed glows briefly (with animations on) |
 | Rename a tab | Right-click the tab and choose **Rename**, type a name of up to 40 characters, then press **Enter** (**Esc** cancels). The name lasts until the tab closes |
+| Name a tab after the running program | Turn on **Name terminal tabs after the running program** in the settings. A connection or folder can choose otherwise in its properties, from the next connection. A local shell shows the running command (on Linux). SSH and WSL tabs show the title that the shell there sets, which is often `user@host: folder`; fish and many zsh setups put the command in it. A name you typed yourself stays |
 | Long titles | A title too long for its tab ends with an ellipsis; hover over the tab to see the whole title |
 
 ### Connecting without saving
