@@ -9,6 +9,7 @@ mod error;
 mod exchange;
 mod forward;
 mod inherit;
+mod merge;
 mod model;
 mod order;
 mod pick;
@@ -23,6 +24,7 @@ pub use error::Error;
 pub use exchange::ImportSummary;
 pub use forward::{BadForward, Forward, ForwardKind, format_forwards, parse_forwards};
 pub use inherit::ResolvedConnection;
+pub use merge::Saved;
 pub use model::{
     Connection, Credential, CredentialKind, DesktopSettings, Folder, LocalSettings, Protocol,
     Quality, Settings, Store,

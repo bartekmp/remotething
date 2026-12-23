@@ -416,3 +416,65 @@ fn importing_with_nothing_ticked_changes_nothing() {
     assert_eq!(on_disk(&state).connections.len(), 1);
     assert_eq!(on_disk(&state).folders.len(), 2);
 }
+
+#[test]
+fn a_second_running_copy_does_not_undo_the_changes_of_the_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first = state(&directory);
+    let mut second = State::new(
+        first.path.clone(),
+        Ok(first.store.clone()),
+        Arc::new(MemoryStore::new()),
+        None,
+    );
+
+    first.add_folder(None);
+    second.add_connection(None);
+
+    assert_eq!(on_disk(&second).folders.len(), 3);
+    assert_eq!(on_disk(&second).connections.len(), 2);
+    assert_eq!(second.store, on_disk(&second));
+}
+
+#[test]
+fn a_change_that_does_not_fit_another_copy_is_refused_and_can_be_repeated() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first = state(&directory);
+    let mut second = State::new(
+        first.path.clone(),
+        Ok(first.store.clone()),
+        Arc::new(MemoryStore::new()),
+        None,
+    );
+
+    first.add_connection(None);
+    second.add_connection(None);
+    assert!(second.error.is_some());
+    assert_eq!(second.store, first.store);
+
+    second.add_connection(None);
+    assert_eq!(second.error, None);
+    assert_eq!(on_disk(&second).connections.len(), 3);
+}
+
+#[test]
+fn an_item_deleted_by_another_copy_is_no_longer_selected() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first = state(&directory);
+    let mut second = State::new(
+        first.path.clone(),
+        Ok(first.store.clone()),
+        Arc::new(MemoryStore::new()),
+        None,
+    );
+    second.select(Some(folder("lab")));
+
+    let mut without_lab = first.store.clone();
+    without_lab.folders.retain(|folder| folder.id != "lab");
+    assert!(first.commit(without_lab));
+    let mut renamed = second.store.clone();
+    renamed.connections[0].name = "web".to_string();
+    assert!(second.commit(renamed));
+
+    assert_eq!(second.tree.selected(), None);
+}

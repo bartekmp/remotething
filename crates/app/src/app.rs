@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use iced::theme::Mode;
 use iced::{Point, Size, Subscription, Task, Theme, keyboard};
-use remotething_core::Store;
+use remotething_core::{Saved, Store};
 use remotething_secrets::{KnownHosts, SecretStore};
 
 use crate::clipboard_actions;
@@ -403,21 +403,47 @@ impl State {
         }
     }
 
-    /// Saves a changed store; the one in memory is replaced only if that works.
+    /// Saves a changed store together with what another running copy of the app has saved.
+    /// The one in memory is replaced by what the file holds now.
     pub(crate) fn commit(&mut self, updated: Store) -> bool {
-        let saved = save(&updated, &self.path);
-        match saved {
-            Ok(()) => {
-                self.store = updated;
+        match save(&updated, &self.store, &self.path) {
+            Ok(Saved::Written(store)) => {
+                self.show_store(store);
                 self.notice = None;
-                self.tree.rows_changed();
                 self.error = None;
                 true
+            }
+            Ok(Saved::Refused(store)) => {
+                self.show_store(store);
+                self.error = Some(fl!("error-changed-elsewhere"));
+                false
             }
             Err(reason) => {
                 self.error = Some(format!("{} {reason}", fl!("error-save")));
                 false
             }
+        }
+    }
+
+    /// Replaces the tree. What was selected may have been deleted by another copy.
+    fn show_store(&mut self, store: Store) {
+        self.store = store;
+        self.tree.rows_changed();
+
+        let is_gone = match self.tree.selected() {
+            Some(Selection::Folder(id)) => !self.store.folders.iter().any(|f| &f.id == id),
+            Some(Selection::Connection(id)) => !self.store.connections.iter().any(|c| &c.id == id),
+            None => false,
+        };
+        if is_gone {
+            self.select(None);
+        }
+        let credential_is_gone = self
+            .credentials
+            .selected()
+            .is_some_and(|id| !self.store.credentials.iter().any(|c| c.id == id));
+        if credential_is_gone {
+            self.credentials.select(&self.store, None);
         }
     }
 
@@ -434,12 +460,15 @@ fn known_hosts_path(connections_file: &std::path::Path) -> PathBuf {
     connections_file.with_file_name("known_hosts.toml")
 }
 
-/// Validates and writes the store, creating the directory on first use.
-fn save(store: &Store, path: &std::path::Path) -> Result<(), String> {
+/// Validates and writes the store that was made from `base`, creating the directory on
+/// first use.
+fn save(store: &Store, base: &Store, path: &std::path::Path) -> Result<Saved, String> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     }
-    store.save(path).map_err(|error| error.to_string())
+    store
+        .save_change(base, path)
+        .map_err(|error| error.to_string())
 }
 
 impl State {

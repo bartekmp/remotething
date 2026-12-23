@@ -41,6 +41,7 @@ properties-error-host = The host cannot be empty.
 properties-error-port = The port must be a number from 1 to 65535.
 
 error-save = The connections file could not be saved:
+error-changed-elsewhere = Another running copy of the app changed the connections, and your last change does not fit them. The current connections are loaded now: please repeat the change.
 
 tree-credentials = Credentials
 
