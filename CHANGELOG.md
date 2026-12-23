@@ -5,6 +5,12 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-23
+
+- Properties: a setting left open now says what applies and where it comes from, such as "From folder (On)" or "Default (On)", instead of "(inherit)".
+- Tabs: the name of terminal tabs is a list with **Connection name** and **Running program**.
+- Tabs: renaming a tab to an empty name goes back to the automatic name.
+
 ## 1.2.0 - 2026-12-23
 
 - Tabs: the tab of a terminal can be named after the running program. Off by default; set it for the app, a folder or a connection.
