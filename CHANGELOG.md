@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.1.4 - 2026-12-23
+
+- Tabs: "Show beside the front tab" is now **Split right** and **Split left**, and the tab goes to that side.
+
 ## 1.1.3 - 2026-12-23
 
 - Remote desktops: with clipboard sharing off, nothing copied there is recorded and the Clipboard button is gone.

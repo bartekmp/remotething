@@ -4,7 +4,7 @@ use iced::Task;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use super::{Content, Message, State};
+use super::{Content, Message, Side, State};
 
 impl State {
     /// Brings the next tab, or the previous one, to the front, wrapping round the ends.
@@ -89,6 +89,28 @@ impl State {
         let task = self.open_launcher();
         self.split = Some(front);
         task
+    }
+
+    /// Shows a tab on one side of the front one. The panes are in tab order, so the tab
+    /// moves next to the front one in the bar too.
+    pub(super) fn split_beside_front(&mut self, id: u64, side: Side) {
+        let Some(source) = self.index_of(id) else {
+            return;
+        };
+        if source == self.active {
+            return;
+        }
+        let front = self.tabs[self.active].id;
+        let tab = self.tabs.remove(source);
+        let front_index = self.index_of(front).unwrap_or(0);
+        let target = match side {
+            Side::Left => front_index,
+            Side::Right => front_index + 1,
+        };
+        self.tabs.insert(target, tab);
+        self.active = self.index_of(front).unwrap_or(0);
+        self.split = Some(id);
+        self.split_stacked = false;
     }
 
     /// Stacks the panes of a split view, or puts them side by side again.

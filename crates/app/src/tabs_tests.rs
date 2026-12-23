@@ -482,11 +482,35 @@ fn the_menu_of_another_tab_puts_it_beside_the_front_tab() {
     let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
 
     fixture.send(Message::MenuRequested(0));
-    fixture.send(Message::MenuSplitPressed);
+    fixture.send(Message::MenuSplitPressed(Side::Right));
 
     assert_eq!((fixture.active(), beside(&fixture)), ("c", Some("a")));
-    assert!(fixture.state.is_shown(0) && fixture.state.is_shown(2) && !fixture.state.is_shown(1));
+    // The bar is now b, c, a.
+    assert!(!fixture.state.is_shown(0) && fixture.state.is_shown(1) && fixture.state.is_shown(2));
     assert!(fixture.state.menu.is_none());
+}
+
+#[test]
+fn split_right_and_left_put_the_tab_on_that_side_of_the_front_one() {
+    let titles = |fixture: &Fixture| -> Vec<String> {
+        let tabs = fixture.state.tabs.iter();
+        tabs.map(|tab| tab.title.clone()).collect()
+    };
+    // The panes are in tab order, so the tab moves next to the front one.
+    let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
+    fixture.send(Message::MenuRequested(0));
+    fixture.send(Message::MenuSplitPressed(Side::Right));
+    assert_eq!(titles(&fixture), ["b", "c", "a"]);
+    assert_eq!((fixture.active(), beside(&fixture)), ("c", Some("a")));
+
+    let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
+    fixture.state.split_stacked = true;
+    fixture.send(Message::MenuRequested(0));
+    fixture.send(Message::MenuSplitPressed(Side::Left));
+    assert_eq!(titles(&fixture), ["b", "a", "c"]);
+    assert_eq!((fixture.active(), beside(&fixture)), ("c", Some("a")));
+    // Left and right mean side by side, even if the panes were stacked before.
+    assert!(!fixture.state.split_stacked);
 }
 
 #[test]
@@ -494,7 +518,7 @@ fn the_front_tab_cannot_be_split_from_itself() {
     let mut fixture = Fixture::with_tabs(&["a", "b"]);
 
     fixture.send(Message::MenuRequested(1));
-    fixture.send(Message::MenuSplitPressed);
+    fixture.send(Message::MenuSplitPressed(Side::Right));
 
     assert_eq!(beside(&fixture), None);
 }
@@ -503,8 +527,9 @@ fn the_front_tab_cannot_be_split_from_itself() {
 fn clicking_the_other_pane_or_a_shown_tab_trades_places_so_no_tab_is_shown_twice() {
     let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
     fixture.send(Message::MenuRequested(0));
-    fixture.send(Message::MenuSplitPressed);
-    let a = fixture.state.tabs[0].id;
+    fixture.send(Message::MenuSplitPressed(Side::Left));
+    // The bar is now b, a, c.
+    let a = fixture.state.tabs[1].id;
 
     fixture.send(Message::PaneFocused(a));
     assert_eq!((fixture.active(), beside(&fixture)), ("a", Some("c")));
@@ -514,7 +539,7 @@ fn clicking_the_other_pane_or_a_shown_tab_trades_places_so_no_tab_is_shown_twice
     assert_eq!((fixture.active(), beside(&fixture)), ("c", Some("a")));
 
     // Another tab replaces the front one; the pair's other half stays.
-    fixture.send(Message::TabPressed(1));
+    fixture.send(Message::TabPressed(0));
     assert_eq!((fixture.active(), beside(&fixture)), ("b", Some("a")));
 }
 
@@ -522,7 +547,7 @@ fn clicking_the_other_pane_or_a_shown_tab_trades_places_so_no_tab_is_shown_twice
 fn cycling_onto_the_tab_beside_swaps_instead_of_showing_it_twice() {
     let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
     fixture.send(Message::MenuRequested(0));
-    fixture.send(Message::MenuSplitPressed);
+    fixture.send(Message::MenuSplitPressed(Side::Right));
 
     fixture.state.cycle(true);
 
@@ -533,15 +558,15 @@ fn cycling_onto_the_tab_beside_swaps_instead_of_showing_it_twice() {
 fn closing_either_tab_of_a_split_leaves_one_tab_in_front() {
     let mut fixture = Fixture::with_tabs(&["a", "b", "c"]);
     fixture.send(Message::MenuRequested(0));
-    fixture.send(Message::MenuSplitPressed);
+    fixture.send(Message::MenuSplitPressed(Side::Left));
 
-    // Close the one beside: the front stays.
-    fixture.send(Message::CloseRequested(0));
+    // The bar is now b, a, c. Close the one beside: the front stays.
+    fixture.send(Message::CloseRequested(1));
     assert_eq!((fixture.active(), beside(&fixture)), ("c", None));
 
     // Split again and close the front: the one beside moves up.
     fixture.send(Message::MenuRequested(0));
-    fixture.send(Message::MenuSplitPressed);
+    fixture.send(Message::MenuSplitPressed(Side::Right));
     fixture.send(Message::CloseRequested(fixture.state.active));
     assert_eq!((fixture.active(), beside(&fixture)), ("b", None));
 }

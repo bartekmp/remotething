@@ -102,6 +102,13 @@ pub(crate) enum Content {
     Ftp(Box<ftp_tab::State>),
 }
 
+/// The side of the front tab that another tab is shown on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     /// A press on a tab: bring it to the front and pick it up.
@@ -123,8 +130,8 @@ pub enum Message {
     MenuSavePressed,
     /// "Close" in a tab's menu.
     MenuClosePressed,
-    /// "Show beside the front tab" in a tab's menu.
-    MenuSplitPressed,
+    /// "Split right" or "Split left" in a tab's menu.
+    MenuSplitPressed(Side),
     /// "Open in a new window", or "Move back to the main window", in a tab's menu.
     MenuMovePressed,
     /// "Rename" in a tab's menu.
