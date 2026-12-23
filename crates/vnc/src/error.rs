@@ -19,6 +19,9 @@ pub enum Error {
     /// The server refused the password.
     #[error("the server refused the password")]
     WrongPassword,
+    /// Something took the connection but did not answer like a VNC server.
+    #[error("the server took the connection but did not answer in time; is it a VNC server?")]
+    NoAnswer,
     /// The server spoke something unexpected or ended the connection.
     #[error("{0}")]
     Protocol(String),
