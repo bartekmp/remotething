@@ -1,24 +1,14 @@
 //! Against a real TigerVNC server (`Xvnc`) started for each test. A test is
 //! skipped, with a note, when `Xvnc` or `vncpasswd` is not installed.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use remotething_secrets::Secret;
 use remotething_vnc::{Button, Error, Event, Input, Quality, Target, connect};
 
 const PASSWORD: &str = "open sesame";
-
-/// Keeps ports apart between tests, which run side by side: in one process (`cargo test`)
-/// by counting up, and between processes (`cargo nextest`, one process per test) by a
-/// starting point that depends on the process.
-static NEXT_PORT: LazyLock<AtomicU16> = LazyLock::new(|| {
-    let slot = u16::try_from(std::process::id() % 1000).expect("below a thousand");
-    AtomicU16::new(5980 + slot * 8)
-});
 
 /// A running server, stopped when dropped.
 struct Server {
@@ -70,33 +60,66 @@ fn start(security: &str) -> Option<Server> {
     }
     let directory = tempfile::tempdir().unwrap();
     let passwords = password_file(directory.path());
-    let port = NEXT_PORT.fetch_add(1, Ordering::Relaxed);
-    let child = Command::new("Xvnc")
-        .arg(format!(":{}", port + 100))
-        .args(["-rfbport", &port.to_string()])
-        .args(["-geometry", "640x480"])
-        .args(["-SecurityTypes", security])
-        .arg("-rfbauth")
-        .arg(&passwords)
-        .args(["-localhost", "yes"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("Xvnc starts");
-    let server = Server {
-        child,
-        port,
-        _directory: directory,
-    };
-    // The server needs a moment before it takes connections.
+    // Another program can take the free port before the server does; then a new one is tried.
+    for _ in 0..5 {
+        let port = free_port();
+        let mut child = Command::new("Xvnc")
+            // The server picks a free display itself, and writes its number to its output.
+            .args(["-displayfd", "1"])
+            .args(["-rfbport", &port.to_string()])
+            .args(["-geometry", "640x480"])
+            .args(["-SecurityTypes", security])
+            .arg("-rfbauth")
+            .arg(&passwords)
+            .args(["-localhost", "yes"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("Xvnc starts");
+        if answers(&mut child, port) {
+            return Some(Server {
+                child,
+                port,
+                _directory: directory,
+            });
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    panic!("the server did not start");
+}
+
+/// A port nothing listens on. Tests run side by side, also in processes of their own, and
+/// the system hands each a different one.
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// Waits until `child` greets on `port` as a VNC server does; false when it ended or never did.
+fn answers(child: &mut Child, port: u16) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return Some(server);
+        if child.try_wait().unwrap().is_some() {
+            return false;
+        }
+        if greets(port) {
+            return true;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    panic!("the server did not start");
+    false
+}
+
+fn greets(port: u16) -> bool {
+    let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", port)) else {
+        return false;
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let mut greeting = [0; 4];
+    stream.read_exact(&mut greeting).is_ok() && &greeting == b"RFB "
 }
 
 fn target(server: &Server, password: Option<&str>) -> Target {
