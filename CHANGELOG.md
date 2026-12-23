@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.4.0 - 2026-12-23
+
+- SSH: **Browse files** opens in the folder the shell is in, also inside tmux, on Linux servers with OpenSSH. Elsewhere it opens in the home folder, as before.
+
 ## 1.3.0 - 2026-12-23
 
 - Properties: a setting left open now says what applies and where it comes from, such as "From folder (On)" or "Default (On)", instead of "(inherit)".
