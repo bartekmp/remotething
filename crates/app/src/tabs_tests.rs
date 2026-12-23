@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use remotething_core::{Quality, Store};
+use iced::keyboard::key::Named;
+use iced::keyboard::{Key, Modifiers};
+use remotething_core::{Quality, Store, parse_quick};
 use remotething_secrets::{KnownHosts, MemoryStore, SecretStore};
 
 use super::*;
