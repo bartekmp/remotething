@@ -8,39 +8,12 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 ## 1.4.0 - 2026-12-23
 
 - SSH: **Browse files** opens in the folder the shell is in, also inside tmux, on Linux servers with OpenSSH. Elsewhere it opens in the home folder, as before.
-
-## 1.3.0 - 2026-12-23
-
-- Properties: a setting left open now says what applies and where it comes from, such as "From folder (On)" or "Default (On)", instead of "(inherit)".
-- Tabs: the name of terminal tabs is a list with **Connection name** and **Running program**.
+- Tabs: a terminal tab can be named after the running program instead of the connection. Off by default; set it for the app, a folder or a connection.
 - Tabs: renaming a tab to an empty name goes back to the automatic name.
-
-## 1.2.0 - 2026-12-23
-
-- Tabs: the tab of a terminal can be named after the running program. Off by default; set it for the app, a folder or a connection.
-
-## 1.1.4 - 2026-12-23
-
 - Tabs: "Show beside the front tab" is now **Split right** and **Split left**, and the tab goes to that side.
-
-## 1.1.3 - 2026-12-23
-
-- Remote desktops: with clipboard sharing off, nothing copied there is recorded and the Clipboard button is gone.
-
-## 1.1.2 - 2026-12-23
-
-- No change for users: the code of the tabs is split into smaller files.
-
-## 1.1.1 - 2026-12-23
-
+- Remote desktops: clipboard sharing can be turned off for a connection or a folder. Nothing copied there is recorded then, and the Clipboard button is gone.
+- Properties: a setting left open now says what applies and where it comes from, such as "From folder (On)" or "Default (On)", instead of "(inherit)".
 - VNC: connecting to something that never answers now stops after 20 seconds with a reason, instead of waiting forever.
-
-## 1.1.0 - 2026-12-23
-
-- Remote desktops: clipboard sharing can be turned off for a connection or a folder.
-
-## 1.0.1 - 2026-12-23
-
 - Two running copies of the app no longer lose each other's connections, folders and credentials.
 
 ## 1.0.0 - 2026-12-22
