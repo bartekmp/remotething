@@ -82,8 +82,8 @@ pub(crate) struct Tab {
     pub(crate) content: Content,
     /// What was typed to open this tab, while the connection is not in the tree.
     pub(crate) unsaved: Option<QuickTarget>,
-    /// Whether the user typed the title. It then stays, whatever program runs.
-    pub(crate) renamed: bool,
+    /// The name the user typed. It wins over the title and the running program.
+    pub(crate) typed_name: Option<String>,
 }
 
 /// A screen of the app that lives in a tab: it is switched to and closed like a session.
@@ -194,7 +194,7 @@ impl State {
             title,
             content,
             unsaved: None,
-            renamed: false,
+            typed_name: None,
         });
         self.active = self.tabs.len() - 1;
         task
@@ -241,7 +241,7 @@ impl State {
             title,
             content: Content::Page(page),
             unsaved: None,
-            renamed: false,
+            typed_name: None,
         });
         self.active = self.tabs.len() - 1;
     }
@@ -272,7 +272,7 @@ impl State {
             title,
             content,
             unsaved: Some(target),
-            renamed: false,
+            typed_name: None,
         });
         self.active = self.tabs.len() - 1;
         task
@@ -286,7 +286,7 @@ impl State {
             title: fl!("tabs-new"),
             content: Content::Launcher(String::new()),
             unsaved: None,
-            renamed: false,
+            typed_name: None,
         };
         // In a split view the panes are in tab order, so the new tab goes right after the
         // one in front to take over its pane rather than jump to the other side.
@@ -387,8 +387,11 @@ impl Tab {
     /// What the tab is called: the name the user typed, the running program when the tab
     /// follows it, or else the name of the connection.
     pub(crate) fn name(&self) -> String {
+        if let Some(name) = &self.typed_name {
+            return name.clone();
+        }
         let program = match &self.content {
-            Content::Session(session) if !self.renamed => session.program_tab_name(),
+            Content::Session(session) => session.program_tab_name(),
             _ => None,
         };
         program.unwrap_or_else(|| self.title.clone())

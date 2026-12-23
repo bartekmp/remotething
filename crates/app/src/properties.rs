@@ -15,8 +15,8 @@ use crate::credentials::Hidden;
 use crate::i18n::fl;
 use crate::icons;
 use crate::local_shell;
-use crate::on_off_choice::{self, OnOffChoice};
-use crate::quality_choice::{self, QualityChoice};
+use crate::quality_choice;
+use crate::setting_choice::{self, SettingChoice};
 use crate::theme;
 use crate::tree::{Selection, protocol_label};
 
@@ -106,9 +106,9 @@ pub enum Message {
     BrowseKeyPressed,
     /// The file chosen in the dialog; `None` when it was cancelled.
     KeyFilePicked(Option<PathBuf>),
-    QualityPicked(QualityChoice),
-    ClipboardPicked(OnOffChoice),
-    ProgramTabNamePicked(OnOffChoice),
+    QualityPicked(Option<Quality>),
+    ClipboardPicked(Option<bool>),
+    ProgramTabNamePicked(Option<bool>),
     SavePressed,
     DeletePressed,
 }
@@ -430,9 +430,9 @@ pub fn update(draft: &mut Draft, message: Message) -> Option<Event> {
         Message::BrowseKeyPressed => return Some(Event::PickKeyFile),
         Message::KeyFilePicked(Some(path)) => draft.new_key_file = path.display().to_string(),
         Message::KeyFilePicked(None) => {}
-        Message::QualityPicked(choice) => draft.desktop_quality = choice.0,
-        Message::ClipboardPicked(choice) => draft.desktop_clipboard = choice.0,
-        Message::ProgramTabNamePicked(choice) => draft.program_tab_name = choice.0,
+        Message::QualityPicked(choice) => draft.desktop_quality = choice,
+        Message::ClipboardPicked(choice) => draft.desktop_clipboard = choice,
+        Message::ProgramTabNamePicked(choice) => draft.program_tab_name = choice,
         Message::SavePressed => return Some(Event::Save),
         Message::DeletePressed => return Some(Event::Delete),
     }
@@ -451,6 +451,9 @@ pub fn view<'a>(
             .into();
     };
     let is_connection = matches!(selection, Selection::Connection(_));
+    // What applies where the item leaves a choice open.
+    let in_folder = draft.parent.is_some();
+    let inherited = store.inherited(draft.parent.as_deref());
 
     // Groups of fields, told apart by a faint line: the item, its sign-in, its options, its icon.
     let mut fields = column![].spacing(FIELD_GAP);
@@ -499,7 +502,7 @@ pub fn view<'a>(
         fields = fields.push(theme::horizontal_divider());
         fields = fields.push(choice_field(
             fl!("properties-credential"),
-            credential_choices(store),
+            credential_choices(store, &inherited, in_folder),
             &draft.credential,
             Message::CredentialPicked,
         ));
@@ -509,7 +512,7 @@ pub fn view<'a>(
         }
         fields = fields.push(choice_field(
             fl!("properties-jump"),
-            jump_choices(store, selection),
+            jump_choices(store, selection, &inherited, in_folder),
             &draft.jump,
             Message::JumpPicked,
         ));
@@ -532,23 +535,27 @@ pub fn view<'a>(
         }
         // Folders can set it for the connections inside; a connection only if it is a remote desktop.
         if !is_connection || draft.protocol.is_desktop() {
-            fields = fields.push(labelled(
+            fields = fields.push(setting_field(
                 fl!("properties-quality"),
-                theme::pick(
-                    quality_choice::CHOICES,
-                    Some(QualityChoice(draft.desktop_quality)),
-                    Message::QualityPicked,
-                )
-                .width(Length::Fill),
+                setting_choice::choices(
+                    &quality_choice::PRESETS,
+                    quality_choice::label,
+                    inherited.desktop.quality.unwrap_or_default(),
+                    in_folder,
+                ),
+                draft.desktop_quality,
+                Message::QualityPicked,
             ));
-            fields = fields.push(labelled(
+            fields = fields.push(setting_field(
                 fl!("properties-clipboard"),
-                theme::pick(
-                    on_off_choice::CHOICES,
-                    Some(OnOffChoice(draft.desktop_clipboard)),
-                    Message::ClipboardPicked,
-                )
-                .width(Length::Fill),
+                setting_choice::choices(
+                    &[true, false],
+                    setting_choice::on_off,
+                    inherited.desktop.clipboard.unwrap_or(true),
+                    in_folder,
+                ),
+                draft.desktop_clipboard,
+                Message::ClipboardPicked,
             ));
         }
     }
@@ -569,14 +576,18 @@ pub fn view<'a>(
             &draft.terminal_theme,
             Message::TerminalThemePicked,
         ));
-        fields = fields.push(labelled(
-            fl!("properties-program-tab-name"),
-            theme::pick(
-                on_off_choice::CHOICES,
-                Some(OnOffChoice(draft.program_tab_name)),
-                Message::ProgramTabNamePicked,
-            )
-            .width(Length::Fill),
+        fields = fields.push(setting_field(
+            fl!("tab-name"),
+            setting_choice::choices(
+                &[false, true],
+                setting_choice::tab_name,
+                inherited
+                    .program_tab_name
+                    .unwrap_or_else(crate::features::program_tab_names),
+                in_folder,
+            ),
+            draft.program_tab_name,
+            Message::ProgramTabNamePicked,
         ));
     }
 
@@ -738,6 +749,26 @@ fn choice_field<'a>(
     )
 }
 
+/// A drop-down for a setting that a folder can set for what is inside it.
+fn setting_field<'a, T: Copy + PartialEq + 'a>(
+    label: String,
+    choices: Vec<SettingChoice<T>>,
+    selected: Option<T>,
+    on_pick: fn(Option<T>) -> Message,
+) -> Element<'a, Message> {
+    let selected = choices
+        .iter()
+        .find(|choice| choice.value == selected)
+        .cloned();
+    labelled(
+        label,
+        theme::pick(choices, selected, move |choice: SettingChoice<T>| {
+            on_pick(choice.value)
+        })
+        .width(Length::Fill),
+    )
+}
+
 fn parent_choices(store: &Store, selection: &Selection) -> Vec<Choice> {
     let mut choices = vec![Choice {
         id: None,
@@ -756,8 +787,13 @@ fn parent_choices(store: &Store, selection: &Selection) -> Vec<Choice> {
     choices
 }
 
-fn credential_choices(store: &Store) -> Vec<Choice> {
-    let mut choices = vec![inherit_choice()];
+fn credential_choices(store: &Store, inherited: &Settings, in_folder: bool) -> Vec<Choice> {
+    let name = store
+        .credentials
+        .iter()
+        .find(|credential| Some(&credential.id) == inherited.credential.as_ref())
+        .map(|credential| credential.name.clone());
+    let mut choices = vec![open_choice(in_folder, name)];
     for credential in &store.credentials {
         choices.push(Choice {
             id: Some(credential.id.clone()),
@@ -767,8 +803,18 @@ fn credential_choices(store: &Store) -> Vec<Choice> {
     choices
 }
 
-fn jump_choices(store: &Store, selection: &Selection) -> Vec<Choice> {
-    let mut choices = vec![inherit_choice()];
+fn jump_choices(
+    store: &Store,
+    selection: &Selection,
+    inherited: &Settings,
+    in_folder: bool,
+) -> Vec<Choice> {
+    let name = store
+        .connections
+        .iter()
+        .find(|connection| Some(&connection.id) == inherited.jump.as_ref())
+        .map(|connection| connection.name.clone());
+    let mut choices = vec![open_choice(in_folder, name)];
     for connection in &store.connections {
         // A connection cannot tunnel through itself.
         if selection == &Selection::Connection(connection.id.clone()) {
@@ -799,10 +845,12 @@ fn terminal_theme_choices(names: &[String], current: &Option<String>) -> Vec<Cho
     choices
 }
 
-fn inherit_choice() -> Choice {
+/// The entry that leaves the choice open, with the name of what applies then, if anything.
+fn open_choice(in_folder: bool, name: Option<String>) -> Choice {
+    let value = name.unwrap_or_else(|| fl!("choice-none"));
     Choice {
         id: None,
-        label: fl!("properties-inherit"),
+        label: setting_choice::open_label(in_folder, value),
     }
 }
 

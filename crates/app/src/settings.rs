@@ -40,6 +40,16 @@ impl fmt::Display for TabLayoutOption {
     }
 }
 
+/// Whether the tabs of terminals are named after the running program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabNameOption(bool);
+
+impl fmt::Display for TabNameOption {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&crate::setting_choice::tab_name(self.0))
+    }
+}
+
 const INTERFACE_SCALES: [ScaleOption; 5] = [
     ScaleOption(100),
     ScaleOption(125),
@@ -119,7 +129,8 @@ pub enum Message {
     KeystrokesToggled(bool),
     EveryRecordingToggled(bool),
     FollowTerminalToggled(bool),
-    ProgramTabNamesToggled(bool),
+    /// What the tabs of terminals are named after.
+    TabNamePicked(TabNameOption),
     /// "Change…" on the folder of a feature.
     FolderChangePressed(FolderKind),
     /// "Default" on the folder of a feature.
@@ -253,8 +264,8 @@ pub fn update(preferences: &mut Preferences, message: Message) -> Event {
             preferences.features.record_keystrokes = on;
             Event::Changed
         }
-        Message::ProgramTabNamesToggled(on) => {
-            preferences.features.program_tab_names = on;
+        Message::TabNamePicked(option) => {
+            preferences.features.program_tab_names = option.0;
             Event::Changed
         }
         Message::FollowTerminalToggled(on) => {
@@ -357,6 +368,18 @@ fn general(preferences: &Preferences) -> Element<'_, Message> {
     ]
     .spacing(2);
 
+    let tab_name = column![
+        text(fl!("tab-name"))
+            .size(theme::TEXT_SMALL)
+            .style(theme::secondary_text),
+        theme::pick(
+            [TabNameOption(false), TabNameOption(true)],
+            Some(TabNameOption(preferences.features.program_tab_names)),
+            Message::TabNamePicked
+        ),
+    ]
+    .spacing(2);
+
     let interface_size = column![
         text(fl!("settings-interface-size"))
             .size(theme::TEXT_SMALL)
@@ -384,6 +407,7 @@ fn general(preferences: &Preferences) -> Element<'_, Message> {
         language,
         interface_size,
         tabs,
+        tab_name,
         animations,
         high_contrast
     ]
@@ -491,12 +515,6 @@ fn features(preferences: &Preferences) -> Element<'_, Message> {
                     .on_toggle(Message::KeystrokesToggled),
             );
     }
-    switches = switches.push(
-        checkbox(features.program_tab_names)
-            .style(crate::theme::check)
-            .label(fl!("settings-feature-program-tab-names"))
-            .on_toggle(Message::ProgramTabNamesToggled),
-    );
     switches = switches.push(
         checkbox(features.follow_terminal_theme)
             .style(crate::theme::check)

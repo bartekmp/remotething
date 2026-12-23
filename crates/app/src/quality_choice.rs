@@ -1,7 +1,5 @@
 //! The RDP quality presets as the user sees them.
 
-use std::fmt;
-
 use remotething_core::Quality;
 
 use crate::i18n::fl;
@@ -15,25 +13,8 @@ pub(crate) fn label(quality: Quality) -> String {
     }
 }
 
-/// A preset in a drop-down, or "inherit" when none is set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct QualityChoice(pub Option<Quality>);
-
-pub(crate) const CHOICES: [QualityChoice; 4] = [
-    QualityChoice(None),
-    QualityChoice(Some(Quality::Lan)),
-    QualityChoice(Some(Quality::Balanced)),
-    QualityChoice(Some(Quality::LowBandwidth)),
-];
-
-impl fmt::Display for QualityChoice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            Some(quality) => formatter.write_str(&label(quality)),
-            None => formatter.write_str(&fl!("properties-inherit")),
-        }
-    }
-}
+/// Every preset, best picture first.
+pub(crate) const PRESETS: [Quality; 3] = [Quality::Lan, Quality::Balanced, Quality::LowBandwidth];
 
 /// The preset in the form the RDP crate takes.
 pub(crate) fn for_session(quality: Quality) -> remotething_rdp::Quality {
@@ -81,11 +62,5 @@ mod tests {
             for_vnc(Quality::LowBandwidth),
             remotething_vnc::Quality::LowBandwidth
         );
-    }
-
-    #[test]
-    fn the_drop_down_starts_with_inherit() {
-        assert_eq!(CHOICES[0], QualityChoice(None));
-        assert_eq!(CHOICES.len(), 4);
     }
 }

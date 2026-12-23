@@ -108,6 +108,16 @@ impl Store {
         })
     }
 
+    /// The settings an item in the folder `parent` gets when it sets none itself.
+    /// Nothing is set when the folder cannot be found.
+    pub fn inherited(&self, parent: Option<&str>) -> Settings {
+        let mut settings = Settings::default();
+        for folder in self.ancestors("", parent).unwrap_or_default() {
+            settings.inherit_from(&folder.settings);
+        }
+        settings
+    }
+
     /// The chain of folders above an item, nearest first.
     ///
     /// `item` is only used to name the culprit in errors.
