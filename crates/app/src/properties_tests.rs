@@ -146,7 +146,7 @@ fn a_folder_is_not_offered_as_its_own_parent() {
 
 #[test]
 fn a_connection_is_not_offered_as_its_own_jump_host() {
-    let ids: Vec<Option<String>> = jump_choices(&store(), &web())
+    let ids: Vec<Option<String>> = jump_choices(&store(), &web(), &Settings::default(), false)
         .into_iter()
         .map(|choice| choice.id)
         .collect();
@@ -223,7 +223,7 @@ fn a_picked_quality_is_stored_on_the_item() {
 
     update(
         &mut draft,
-        Message::QualityPicked(QualityChoice(Some(Quality::LowBandwidth))),
+        Message::QualityPicked(Some(Quality::LowBandwidth)),
     );
     let updated = draft.apply(&store(), &web()).unwrap();
 
@@ -238,10 +238,7 @@ fn a_on_off_choice_is_stored_on_the_item_and_shown_again() {
     let mut draft = Draft::load(&store(), &web()).unwrap();
     assert_eq!(draft.desktop_clipboard, None);
 
-    update(
-        &mut draft,
-        Message::ClipboardPicked(OnOffChoice(Some(false))),
-    );
+    update(&mut draft, Message::ClipboardPicked(Some(false)));
     let updated = draft.apply(&store(), &web()).unwrap();
 
     assert_eq!(
@@ -257,7 +254,7 @@ fn choosing_inherit_clears_the_quality() {
     let mut draft = Draft::load(&store(), &web()).unwrap();
     draft.desktop_quality = Some(Quality::Lan);
 
-    update(&mut draft, Message::QualityPicked(QualityChoice(None)));
+    update(&mut draft, Message::QualityPicked(None));
     let updated = draft.apply(&store(), &web()).unwrap();
 
     assert_eq!(updated.connections[1].settings.desktop.quality, None);
@@ -570,4 +567,41 @@ fn browsing_asks_the_window_and_the_chosen_file_fills_the_field() {
 
     update(&mut draft, Message::KeyFilePicked(None));
     assert_eq!(draft.new_key_file, "/keys/b");
+}
+
+#[test]
+fn an_open_choice_says_what_applies_and_where_it_comes_from() {
+    let first = |inherited, in_folder| {
+        let choices =
+            setting_choice::choices(&[true, false], setting_choice::on_off, inherited, in_folder);
+        assert_eq!(choices.len(), 3);
+        assert_eq!(choices[0].value, None);
+        plain(&choices[0].to_string())
+    };
+    assert_eq!(first(true, false), "Default (On)");
+    assert_eq!(first(false, true), "From folder (Off)");
+}
+
+#[test]
+fn an_open_credential_names_the_one_of_the_folder() {
+    let mut store = store();
+    store.credentials.push(Credential {
+        id: "admin".to_string(),
+        name: "Admin".to_string(),
+        username: Some("admin".to_string()),
+        domain: None,
+        kind: CredentialKind::Password,
+        key_file: None,
+    });
+    store.folders[0].settings.credential = Some("admin".to_string());
+
+    let inside = credential_choices(&store, &store.inherited(Some("prod")), true);
+    assert_eq!(plain(&inside[0].label), "From folder (Admin)");
+    let top = credential_choices(&store, &store.inherited(None), false);
+    assert_eq!(plain(&top[0].label), "Default (none)");
+}
+
+/// Text without the invisible marks that Fluent puts around a value.
+fn plain(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
 }

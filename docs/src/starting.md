@@ -26,6 +26,7 @@ The window has two parts: the connection tree on the left and open tabs in the c
 | A connection | Connect, Edit, Rename, Duplicate, Change icon, Move up, Move down, Remove |
 
 - **Edit** opens the properties panel.
+- A setting that says **From folder (…)** is not set here: the folder decides, or the folder above it. At the top level it says **Default (…)**. The value that applies is in the brackets.
 - **Rename** turns the name into a text field. Enter keeps the new name, Escape keeps the old one.
 - **Duplicate** adds a copy of a connection right after it, named "name (copy)", and opens it for editing, so you can change just the host or the port. The copy keeps the folder, every setting and the credential; passwords are shared through that credential, not copied.
 - **Change icon** shows the icon grid; the change is saved when you pick one.
@@ -57,8 +58,8 @@ A folder cannot be dropped into itself or into one of its own sub-folders. Folde
 | Use another screen | Drag a session tab out of the window and let go, or right-click it and choose **Open in a new window**. (Where the new window opens is up to the desktop on Wayland.) The session moves, still connected, to a window you can drag to another screen; the main window keeps the rest. The window has its own tabs, so **Ctrl+Shift+T** there opens a new tab in it. Drag the tab onto the main window, choose **Move back to the main window** in its menu, or close the window to return it. Closing the main window quits the app. Settings and credentials stay in the main window |
 | Window size while resizing | A translucent box in the top right corner shows the window size in pixels and, with a terminal in front, its columns × lines. It goes away a moment after you stop |
 | Reorder | Drag a tab onto another tab. The carried tab lifts off the bar, the tab under it is outlined, and the tab that landed glows briefly (with animations on) |
-| Rename a tab | Right-click the tab and choose **Rename**, type a name of up to 40 characters, then press **Enter** (**Esc** cancels). The name lasts until the tab closes |
-| Name a tab after the running program | Turn on **Name terminal tabs after the running program** in the settings. A connection or folder can choose otherwise in its properties, from the next connection. A local shell shows the running command (on Linux). SSH and WSL tabs show the title that the shell there sets, which is often `user@host: folder`; fish and many zsh setups put the command in it. A name you typed yourself stays |
+| Rename a tab | Right-click the tab and choose **Rename**, type a name of up to 40 characters, then press **Enter** (**Esc** cancels). The name lasts until the tab closes. An empty name goes back to the automatic one |
+| Name a tab after the running program | Set **Name of terminal tabs** to **Running program** in the settings. A connection or folder can choose otherwise in its properties, from the next connection. A local shell shows the running command (on Linux). SSH and WSL tabs show the title that the shell there sets, which is often `user@host: folder`; fish and many zsh setups put the command in it. A name you typed yourself stays |
 | Long titles | A title too long for its tab ends with an ellipsis; hover over the tab to see the whole title |
 
 ### Connecting without saving

@@ -79,12 +79,8 @@ impl Fixture {
         let _ = update(&mut self.state, message, &mut context, &mut self.recent);
     }
 
-    fn titles(&self) -> Vec<&str> {
-        self.state
-            .tabs
-            .iter()
-            .map(|tab| tab.title.as_str())
-            .collect()
+    fn titles(&self) -> Vec<String> {
+        self.state.tabs.iter().map(Tab::name).collect()
     }
 
     fn active(&self) -> &str {
@@ -746,17 +742,25 @@ fn a_tab_is_renamed_from_its_menu() {
 }
 
 #[test]
-fn a_name_is_cut_at_the_limit_and_cannot_be_empty() {
+fn a_name_is_cut_at_the_limit() {
     let mut fixture = Fixture::with_tabs(&["a"]);
 
     fixture.send(Message::MenuRequested(0));
     fixture.send(Message::MenuRenamePressed);
     fixture.send(Message::RenameTyped("x".repeat(NAME_LIMIT + 10)));
     assert_eq!(fixture.state.renaming.as_ref().unwrap().1.len(), NAME_LIMIT);
+}
 
-    fixture.send(Message::RenameTyped("   ".to_string()));
-    fixture.send(Message::RenameSubmitted);
-    assert_eq!(fixture.titles(), ["a"]);
+#[test]
+fn an_empty_name_goes_back_to_the_automatic_one() {
+    let mut fixture = Fixture::with_tabs(&["a"]);
+    for (typed, shown) in [("mine", "mine"), ("   ", "a")] {
+        fixture.send(Message::MenuRequested(0));
+        fixture.send(Message::MenuRenamePressed);
+        fixture.send(Message::RenameTyped(typed.to_string()));
+        fixture.send(Message::RenameSubmitted);
+        assert_eq!(fixture.titles(), [shown]);
+    }
 }
 
 #[test]
@@ -791,7 +795,7 @@ fn a_typed_name_wins_over_the_name_of_the_program() {
         title: "box".to_string(),
         content: Content::Session(Box::new(session)),
         unsaved: None,
-        renamed: false,
+        typed_name: None,
     });
     assert_eq!(fixture.state.tabs[0].name(), "box");
     let program = remotething_remote::ssh::ShellEvent::Foreground("vim".to_string());

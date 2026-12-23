@@ -169,11 +169,9 @@ pub fn update(
         Message::RenameSubmitted => {
             if let Some((id, name)) = state.renaming.take() {
                 let name = name.trim();
-                if let Some(tab) = state.tabs.iter_mut().find(|tab| tab.id == id)
-                    && !name.is_empty()
-                {
-                    tab.title = name.to_string();
-                    tab.renamed = true;
+                if let Some(tab) = state.tabs.iter_mut().find(|tab| tab.id == id) {
+                    // An empty name goes back to the automatic one.
+                    tab.typed_name = (!name.is_empty()).then(|| name.to_string());
                 }
             }
         }
@@ -273,7 +271,7 @@ fn update_launcher(
     if let Some(target) = quick {
         let (title, content, task) = start_quick(id, &target, context);
         tab.title = title;
-        tab.renamed = false;
+        tab.typed_name = None;
         tab.content = content;
         tab.unsaved = Some(target);
         return task;
@@ -297,7 +295,7 @@ fn update_launcher(
     // The connection takes over the tab it was picked in.
     let (title, content, task) = start(id, connection, context, recent);
     tab.title = title;
-    tab.renamed = false;
+    tab.typed_name = None;
     tab.content = content;
     task
 }

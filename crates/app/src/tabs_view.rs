@@ -446,15 +446,14 @@ fn tab_menu(
 
 /// A field for the name of a tab. It covers the tab so nothing else can be clicked.
 fn rename_dialog(name: &str) -> Element<'_, Message> {
-    let valid = !name.trim().is_empty();
-    let field = theme::input("", name)
+    let field = theme::input(&fl!("tabs-rename-empty"), name)
         .id(crate::tabs::RENAME_INPUT)
         .on_input(Message::RenameTyped)
-        .on_submit_maybe(valid.then_some(Message::RenameSubmitted));
+        .on_submit(Message::RenameSubmitted);
     let buttons = row![
         button(text(fl!("tabs-rename-ok")))
             .style(theme::pill)
-            .on_press_maybe(valid.then_some(Message::RenameSubmitted)),
+            .on_press(Message::RenameSubmitted),
         button(text(fl!("tabs-rename-cancel")))
             .style(theme::pill)
             .on_press(Message::RenameCancelled),
