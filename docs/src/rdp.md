@@ -42,7 +42,7 @@ If the certificate later changes, the tab warns before sending anything. Trust t
 
 ## Clipboard sharing
 
-Set **Clipboard sharing** to **Off** in the properties panel for a server you do not trust, or on a folder for everything inside it. It is on without a choice, and a change applies from the next connection. When it is off, what you copy on this computer is not offered to the server, and what is copied there does not reach your clipboard. What you do on purpose still works: **Copy** and **Paste** in the Clipboard panel, and sending or receiving files with the buttons or by dropping them on the desktop.
+Set **Clipboard sharing** to **Off** in the properties panel for a server you do not trust, or on a folder for everything inside it. It is on without a choice, and a change applies from the next connection. When it is off, what you copy on this computer is not offered to the server, and what is copied there does not reach your clipboard. Nothing copied there is recorded, and the tab has no **Clipboard** button. Sending or receiving files with the buttons, or by dropping them on the desktop, still works.
 
 ## Quality
 
