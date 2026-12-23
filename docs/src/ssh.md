@@ -176,7 +176,7 @@ A connected session has a **Browse files** button above the terminal. It opens a
 | Download a folder | Select it, press **Download**, then pick where to put it. It is saved as a folder of the same name |
 | Close the pane | The **x** at its top |
 
-- The pane starts in your home folder. Folders come first, then files, by name.
+- Beside a terminal, the pane starts in the folder the shell is in, also inside `tmux`. It does not follow a later `cd`; close and open the pane for that. This needs Linux with OpenSSH on the server. Otherwise, and in an SFTP tab, it starts in your home folder. After `sudo -i` or a second `ssh` it is the folder of the first shell. Folders come first, then files, by name.
 - An upload that would replace a file of the same name asks first: **Replace** or **Cancel**. A download's file dialog asks the same itself.
 - **Delete** asks first and cannot be undone. A folder can only be deleted when it is empty; the server's refusal is shown otherwise. **Rename** never replaces an existing file: if the new name is taken, the server refuses and the reason is shown. Names may not be empty, `.` or `..`, or contain `/`.
 - A preview shows text (the first 256 kB, as UTF-8) or a picture (PNG, JPEG, GIF or BMP up to 8 MB). The file is read into memory and never written to disk. Anything else says so and suggests a download.

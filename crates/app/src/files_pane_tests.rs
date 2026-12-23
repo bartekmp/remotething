@@ -520,3 +520,18 @@ fn dragging_a_column_edge_resizes_it_within_limits() {
     let _ = update(&mut state, Message::ColumnMoved(0.0));
     assert_eq!(state.columns.modified, 40.0, "released: no more resizing");
 }
+
+#[tokio::test]
+async fn the_pane_starts_in_the_folder_of_the_shell_or_at_home_when_that_cannot_be_listed() {
+    let directory = tempfile::tempdir().unwrap();
+    let wanted = directory.path().to_str().unwrap().to_string();
+    let files = remotething_files::LocalFs;
+    let home = files.home().await.unwrap();
+
+    let start = starting_folder(&files, Some(wanted.clone())).await;
+    assert_eq!(start, Ok(wanted.clone()));
+
+    let gone = starting_folder(&files, Some(format!("{wanted}/gone"))).await;
+    assert_eq!(gone, Ok(home.clone()));
+    assert_eq!(starting_folder(&files, None).await, Ok(home));
+}
