@@ -425,6 +425,9 @@ impl State {
 
     /// The local clipboard holds `text`. A new text is offered to the server.
     pub(crate) fn local_clipboard(&mut self, text: String) {
+        if !self.connection.desktop_clipboard {
+            return;
+        }
         let Stage::Connected(live) = &mut self.stage else {
             return;
         };
@@ -441,6 +444,9 @@ impl State {
 
     /// The local clipboard holds `picture`. A new picture is offered to the server.
     pub(crate) fn local_picture(&mut self, picture: remotething_rdp::Picture) {
+        if !self.connection.desktop_clipboard {
+            return;
+        }
         let Stage::Connected(live) = &mut self.stage else {
             return;
         };
@@ -458,6 +464,9 @@ impl State {
     /// The local clipboard holds these files. New ones are offered to the server, which can
     /// paste them; nothing is read until it does.
     pub(crate) fn local_files(&mut self, paths: Vec<std::path::PathBuf>) {
+        if !self.connection.desktop_clipboard {
+            return;
+        }
         let Stage::Connected(live) = &mut self.stage else {
             return;
         };
@@ -609,10 +618,15 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
             if !is_echo {
                 state.clips.record(&text);
             }
+            // The panel of the tab still has the text, to be copied on purpose.
+            if !state.connection.desktop_clipboard {
+                return Task::none();
+            }
             // Remembered, so the next look at the local clipboard does not send it back.
             live.clipboard = Some(text.clone());
             iced::clipboard::write(text)
         }
+        Message::ClipboardPicture(_) if !state.connection.desktop_clipboard => Task::none(),
         Message::ClipboardPicture(picture) => {
             let Stage::Connected(live) = &mut state.stage else {
                 return Task::none();

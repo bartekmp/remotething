@@ -58,6 +58,7 @@ impl Fixture {
             forwards: Vec::new(),
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
+            desktop_clipboard: true,
         };
         State::start(connection, None, &self.context()).0
     }

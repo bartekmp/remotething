@@ -70,6 +70,7 @@ fn a_connection_without_a_shell_starts_the_default_one() {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: remotething_core::Quality::default(),
+        desktop_clipboard: true,
     };
 
     let launch = launch(&connection);

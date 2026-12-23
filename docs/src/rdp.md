@@ -40,6 +40,10 @@ If the certificate later changes, the tab warns before sending anything. Trust t
 - Closing the tab ends the session and asks first.
 - If the connection breaks on the way, the tab connects again by itself, up to three times in a row, and Windows gives back the same desktop. The last picture stays on screen, the strip says the connection was lost, and a recording, the clipboard and your window size carry on; only a second or two of input is lost. This happens now and then on Windows 11 when the desktop changes size: the server skips one piece of the encrypted stream and everything after it fails to decrypt (`cannot decrypt peer's message`). A session that ends for another reason shows why, with a **Reconnect** button.
 
+## Clipboard sharing
+
+Set **Clipboard sharing** to **Off** in the properties panel for a server you do not trust, or on a folder for everything inside it. It is on without a choice, and a change applies from the next connection. When it is off, what you copy on this computer is not offered to the server, and what is copied there does not reach your clipboard. What you do on purpose still works: **Copy** and **Paste** in the Clipboard panel, and sending or receiving files with the buttons or by dropping them on the desktop.
+
 ## Quality
 
 Choose **Remote desktop quality** in the properties panel of a connection, or of a folder for everything inside it. The same setting applies to [VNC](vnc.md#quality). Without a choice the connection uses **Balanced**.

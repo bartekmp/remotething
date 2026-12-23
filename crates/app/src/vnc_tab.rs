@@ -364,6 +364,9 @@ impl State {
 
     /// The local clipboard holds `text`. A new text is offered to the server.
     pub(crate) fn local_clipboard(&mut self, text: String) {
+        if !self.connection.desktop_clipboard {
+            return;
+        }
         let Stage::Connected(live) = &mut self.stage else {
             return;
         };
@@ -584,6 +587,10 @@ pub fn update(state: &mut State, message: Message, context: &mut Context<'_>) ->
                 .is_some_and(|sent| sent.replace("\r\n", "\n") == text.replace("\r\n", "\n"));
             if !is_echo {
                 state.clips.record(&text);
+            }
+            // The panel of the tab still has the text, to be copied on purpose.
+            if !state.connection.desktop_clipboard {
+                return Task::none();
             }
             // Remembered, so the next look at the local clipboard does not send it back.
             live.clipboard = Some(text.clone());

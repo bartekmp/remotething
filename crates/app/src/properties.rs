@@ -11,6 +11,7 @@ use remotething_core::{
 };
 use remotething_secrets::Secret;
 
+use crate::clipboard_choice::{self, ClipboardChoice};
 use crate::credentials::Hidden;
 use crate::i18n::fl;
 use crate::icons;
@@ -59,6 +60,7 @@ pub struct Draft {
     pub forwards: String,
     /// RDP only. `None` means "inherit".
     pub desktop_quality: Option<Quality>,
+    pub desktop_clipboard: Option<bool>,
     /// Local shells only. Empty means the home folder.
     pub directory: String,
     /// Local shells only, as typed: `-l --rcfile "my rc"`.
@@ -104,6 +106,7 @@ pub enum Message {
     /// The file chosen in the dialog; `None` when it was cancelled.
     KeyFilePicked(Option<PathBuf>),
     QualityPicked(QualityChoice),
+    ClipboardPicked(ClipboardChoice),
     SavePressed,
     DeletePressed,
 }
@@ -223,6 +226,7 @@ impl Draft {
             arguments: local_shell::join_words(&settings.local.arguments),
             environment: local_shell::format_environment(&settings.local.environment),
             desktop_quality: settings.desktop.quality,
+            desktop_clipboard: settings.desktop.clipboard,
             icon: icon.clone(),
             new_username: String::new(),
             new_password: Hidden(String::new()),
@@ -368,6 +372,7 @@ impl Draft {
         let command = self.remote_command.trim();
         settings.remote_command = (!command.is_empty()).then(|| command.to_string());
         settings.desktop.quality = self.desktop_quality;
+        settings.desktop.clipboard = self.desktop_clipboard;
     }
 }
 
@@ -422,6 +427,7 @@ pub fn update(draft: &mut Draft, message: Message) -> Option<Event> {
         Message::KeyFilePicked(Some(path)) => draft.new_key_file = path.display().to_string(),
         Message::KeyFilePicked(None) => {}
         Message::QualityPicked(choice) => draft.desktop_quality = choice.0,
+        Message::ClipboardPicked(choice) => draft.desktop_clipboard = choice.0,
         Message::SavePressed => return Some(Event::Save),
         Message::DeletePressed => return Some(Event::Delete),
     }
@@ -527,6 +533,15 @@ pub fn view<'a>(
                     quality_choice::CHOICES,
                     Some(QualityChoice(draft.desktop_quality)),
                     Message::QualityPicked,
+                )
+                .width(Length::Fill),
+            ));
+            fields = fields.push(labelled(
+                fl!("properties-clipboard"),
+                theme::pick(
+                    clipboard_choice::CHOICES,
+                    Some(ClipboardChoice(draft.desktop_clipboard)),
+                    Message::ClipboardPicked,
                 )
                 .width(Length::Fill),
             ));

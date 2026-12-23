@@ -890,6 +890,7 @@ fn start_quick(
         forwards: Vec::new(),
         local: LocalSettings::default(),
         desktop_quality: Quality::default(),
+        desktop_clipboard: true,
     };
     start_connection(id, connection, target.username.clone(), context)
 }

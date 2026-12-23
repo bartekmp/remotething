@@ -321,6 +321,9 @@ properties-quality = Remote desktop quality
 quality-lan = Best picture (fast network)
 quality-balanced = Balanced
 quality-low-bandwidth = Low bandwidth
+properties-clipboard = Clipboard sharing
+clipboard-shared = On
+clipboard-not-shared = Off
 details-quality = Quality preset
 
 vnc-credential-kind = This connection uses a credential that is for SSH. For VNC use a password credential, or ask every time.

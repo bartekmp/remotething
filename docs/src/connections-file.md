@@ -88,6 +88,7 @@ These keys can be set on a folder or on a connection.
 | `terminal_theme` | Name of a terminal colour theme, built in or imported (see [SSH](ssh.md)), for SSH, WSL and local shell terminals | The theme chosen in Settings → Terminal |
 | `local.directory`, `local.arguments`, `local.environment` | For `local` shells: the start folder (`~` is home), a list of arguments, and a table of variables. `host` is the shell; `""` is your default shell | Home folder, no arguments, no variables |
 | `desktop.quality` | For RDP and VNC: `lan`, `balanced` or `low-bandwidth` (files written before VNC call it `rdp.quality`, which still works) | `balanced` |
+| `desktop.clipboard` | For RDP and VNC: `false` stops sharing the clipboard | `true` |
 
 A connection uses its own value first. If it has none, it takes the value from its folder, then from that folder's parent, and so on up the tree.
 

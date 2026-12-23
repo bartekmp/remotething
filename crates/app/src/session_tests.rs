@@ -61,6 +61,7 @@ impl Fixture {
             forwards: Vec::new(),
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
+            desktop_clipboard: true,
         };
         State::start(connection, &self.context()).0
     }
@@ -114,6 +115,7 @@ fn a_typed_user_name_is_not_asked_for_again() {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
+        desktop_clipboard: true,
     };
 
     let typed = Some("ops".to_string());
@@ -537,6 +539,7 @@ fn connection_with_jump(jump: &str) -> ResolvedConnection {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
+        desktop_clipboard: true,
     }
 }
 
@@ -1023,6 +1026,7 @@ fn wsl_connection() -> ResolvedConnection {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
+        desktop_clipboard: true,
     }
 }
 

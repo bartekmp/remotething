@@ -31,6 +31,8 @@ pub struct ResolvedConnection {
     pub local: LocalSettings,
     /// RDP quality preset; `Balanced` when no level sets one.
     pub desktop_quality: Quality,
+    /// Whether a remote desktop shares the clipboard; it does when no level says otherwise.
+    pub desktop_clipboard: bool,
 }
 
 impl Settings {
@@ -59,6 +61,9 @@ impl Settings {
         }
         if self.desktop.quality.is_none() {
             self.desktop.quality = fallback.desktop.quality;
+        }
+        if self.desktop.clipboard.is_none() {
+            self.desktop.clipboard = fallback.desktop.clipboard;
         }
     }
 }
@@ -93,6 +98,7 @@ impl Store {
             forwards: settings.forwards,
             local: settings.local,
             desktop_quality: settings.desktop.quality.unwrap_or_default(),
+            desktop_clipboard: settings.desktop.clipboard.unwrap_or(true),
         })
     }
 
@@ -171,6 +177,7 @@ mod tests {
         assert_eq!(resolved.port, 22);
         assert_eq!(resolved.credential, None);
         assert_eq!(resolved.desktop_quality, Quality::Balanced);
+        assert!(resolved.desktop_clipboard);
     }
 
     #[test]
@@ -270,6 +277,7 @@ mod tests {
         let low = Settings {
             desktop: DesktopSettings {
                 quality: Some(Quality::LowBandwidth),
+                clipboard: Some(false),
             },
             ..Settings::default()
         };
@@ -282,6 +290,7 @@ mod tests {
         let resolved = store.resolve("pc").unwrap();
 
         assert_eq!(resolved.desktop_quality, Quality::LowBandwidth);
+        assert!(!resolved.desktop_clipboard);
     }
 
     #[test]
