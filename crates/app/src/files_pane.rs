@@ -89,12 +89,13 @@ pub(crate) enum Status {
 #[derive(Clone)]
 pub struct Ready {
     files: Arc<dyn RemoteFs>,
-    home: String,
+    /// The folder to show first.
+    start: String,
 }
 
 impl std::fmt::Debug for Ready {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Ready({})", self.home)
+        write!(formatter, "Ready({})", self.start)
     }
 }
 
@@ -181,32 +182,44 @@ impl State {
 
     /// Starts the file service on the session's connection.
     pub fn open(connection: Connection) -> (Self, Task<Message>) {
-        Self::open_with(async move {
-            // A server without SFTP is still reachable with scp and shell commands.
-            let files: Arc<dyn RemoteFs> = match SftpFs::open(&connection).await {
-                Ok(files) => Arc::new(files),
-                Err(sftp_error) => match ScpFs::open(&connection).await {
-                    Ok(files) => Arc::new(files),
-                    Err(_) => return Err(sftp_error.to_string()),
-                },
-            };
-            Ok(files)
+        Self::open_with(Self::connect(connection), async { None })
+    }
+
+    /// The same, starting in the folder that the shell on this connection is in.
+    pub fn open_at_shell(connection: Connection) -> (Self, Task<Message>) {
+        let shell = connection.clone();
+        Self::open_with(Self::connect(connection), async move {
+            shell.shell_folder().await
         })
+    }
+
+    async fn connect(connection: Connection) -> Result<Arc<dyn RemoteFs>, String> {
+        // A server without SFTP is still reachable with scp and shell commands.
+        let files: Arc<dyn RemoteFs> = match SftpFs::open(&connection).await {
+            Ok(files) => Arc::new(files),
+            Err(sftp_error) => match ScpFs::open(&connection).await {
+                Ok(files) => Arc::new(files),
+                Err(_) => return Err(sftp_error.to_string()),
+            },
+        };
+        Ok(files)
     }
 
     /// Shows the files of an already connected file system.
     pub fn browse(files: Arc<dyn RemoteFs>) -> (Self, Task<Message>) {
-        Self::open_with(async move { Ok(files) })
+        Self::open_with(async move { Ok(files) }, async { None })
     }
 
     fn open_with(
         connect: impl Future<Output = Result<Arc<dyn RemoteFs>, String>> + Send + 'static,
+        wanted: impl Future<Output = Option<String>> + Send + 'static,
     ) -> (Self, Task<Message>) {
         let task = Task::perform(
             async move {
-                let files = connect.await?;
-                let home = files.home().await.map_err(|error| error.to_string())?;
-                Ok(Ready { files, home })
+                let (files, wanted) = tokio::join!(connect, wanted);
+                let files = files?;
+                let start = starting_folder(files.as_ref(), wanted).await?;
+                Ok(Ready { files, start })
             },
             Message::Opened,
         );
@@ -259,6 +272,17 @@ impl State {
     }
 }
 
+/// The wanted folder when it can be listed, or else the home folder. The file service may see
+/// other folders than the shell, for example when it is locked into one.
+async fn starting_folder(files: &dyn RemoteFs, wanted: Option<String>) -> Result<String, String> {
+    if let Some(folder) = wanted
+        && files.list(&folder).await.is_ok()
+    {
+        return Ok(folder);
+    }
+    files.home().await.map_err(|error| error.to_string())
+}
+
 /// Whether a message is the user picking something in a pane, which gives that pane the keyboard.
 fn is_a_pick(message: &Message) -> bool {
     matches!(
@@ -276,7 +300,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
     let task = match message {
         Message::Opened(Ok(ready)) => {
             state.files = Some(ready.files);
-            state.root = ready.home;
+            state.root = ready.start;
             let root = state.root.clone();
             state.list(&root)
         }
