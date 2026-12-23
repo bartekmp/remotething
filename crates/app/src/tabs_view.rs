@@ -20,7 +20,7 @@ use crate::session_view;
 use std::time::Instant;
 
 use crate::tab_bar;
-use crate::tabs::{Content, Message, State, Tab, ViewSize};
+use crate::tabs::{Content, Message, Side, State, Tab, ViewSize};
 use crate::theme;
 use crate::vnc_view;
 
@@ -364,7 +364,7 @@ fn overflow_list(state: &State, hidden: Vec<usize>) -> Element<'_, Message> {
 
 /// What a tab's menu offers about the split view.
 enum SplitItem {
-    /// Show this tab beside the front one.
+    /// Show this tab to the right or left of the front one.
     Split,
     /// Go back to one tab.
     Unsplit,
@@ -393,7 +393,15 @@ fn tab_menu(
     }
     match split {
         SplitItem::Split => {
-            items = items.push(item(fl!("tabs-menu-split"), Message::MenuSplitPressed));
+            items = items
+                .push(item(
+                    fl!("tabs-menu-split-right"),
+                    Message::MenuSplitPressed(Side::Right),
+                ))
+                .push(item(
+                    fl!("tabs-menu-split-left"),
+                    Message::MenuSplitPressed(Side::Left),
+                ));
         }
         SplitItem::Unsplit => {
             items = items

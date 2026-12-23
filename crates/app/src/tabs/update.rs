@@ -141,14 +141,9 @@ pub fn update(
                 state.request_close(index);
             }
         }
-        Message::MenuSplitPressed => {
-            // The tab of the menu goes beside the front one, unless it is the front one.
-            let beside = state
-                .menu
-                .take()
-                .filter(|id| state.index_of(*id) != Some(state.active));
-            if beside.is_some() {
-                state.split = beside;
+        Message::MenuSplitPressed(side) => {
+            if let Some(id) = state.menu.take() {
+                state.split_beside_front(id, side);
             }
         }
         Message::MenuMovePressed => {
