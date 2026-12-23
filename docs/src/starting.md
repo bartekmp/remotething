@@ -177,6 +177,8 @@ After an import, enter the passwords again on the **Credentials** screen. Import
 
 If the file does not exist, the app starts with an empty tree. If it cannot be read, the app still starts and shows the reason at the top of the window.
 
+Two running copies of the app can use the same file: each save keeps what the other copy saved. If both changed the same item, the last save wins. If the changes do not fit together, the app loads the current file and asks you to repeat your change.
+
 To use another file, for example on a USB stick:
 
 ```sh

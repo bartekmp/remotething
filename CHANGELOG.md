@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.0.1 - 2026-12-23
+
+- Two running copies of the app no longer lose each other's connections, folders and credentials.
+
 ## 1.0.0 - 2026-12-22
 
 - A crash while settings are being saved can no longer leave a broken settings file.
