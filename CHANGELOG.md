@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-23
+
+- Remote desktops: clipboard sharing can be turned off for a connection or a folder.
+
 ## 1.0.1 - 2026-12-23
 
 - Two running copies of the app no longer lose each other's connections, folders and credentials.
