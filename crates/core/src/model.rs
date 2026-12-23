@@ -165,12 +165,15 @@ pub struct DesktopSettings {
     /// Bandwidth and quality preset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quality: Option<Quality>,
+    /// Whether what is copied on one side goes to the clipboard of the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<bool>,
 }
 
 impl DesktopSettings {
     /// True when nothing is set, so the table can be left out of the file.
     pub fn is_empty(&self) -> bool {
-        self.quality.is_none()
+        self.quality.is_none() && self.clipboard.is_none()
     }
 }
 

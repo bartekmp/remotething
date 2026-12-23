@@ -60,6 +60,7 @@ impl Fixture {
             forwards: Vec::new(),
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
+            desktop_clipboard: true,
         };
         State::start(connection, &self.context()).0
     }
@@ -356,6 +357,7 @@ fn tunnelled(fixture: &mut Fixture) -> ResolvedConnection {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
+        desktop_clipboard: true,
     }
 }
 
@@ -498,4 +500,24 @@ fn the_details_know_whether_the_server_can_resize() {
     assert!(!resizable(&state));
     fixture.send(&mut state, Message::Resizable);
     assert!(resizable(&state));
+}
+
+#[test]
+fn nothing_is_shared_by_itself_when_the_clipboard_is_off() {
+    let mut fixture = Fixture::new();
+    let mut state = fixture.start(None);
+    state.connection.desktop_clipboard = false;
+    let mut input = state.connect_for_test(info());
+
+    state.local_clipboard("my password".to_string());
+    assert!(input.try_recv().is_err());
+
+    let text = update(
+        &mut state,
+        Message::Clipboard("from afar".to_string()),
+        &mut fixture.context(),
+    );
+    assert_eq!(text.units(), 0);
+    // It can still be copied from the panel, on purpose.
+    assert_eq!(state.clips.history.len(), 1);
 }

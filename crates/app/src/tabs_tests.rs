@@ -21,6 +21,7 @@ fn connection(id: &str, protocol: Protocol) -> ResolvedConnection {
         forwards: Vec::new(),
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
+        desktop_clipboard: true,
     }
 }
 

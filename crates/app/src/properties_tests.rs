@@ -234,6 +234,25 @@ fn a_picked_quality_is_stored_on_the_item() {
 }
 
 #[test]
+fn a_clipboard_choice_is_stored_on_the_item_and_shown_again() {
+    let mut draft = Draft::load(&store(), &web()).unwrap();
+    assert_eq!(draft.desktop_clipboard, None);
+
+    update(
+        &mut draft,
+        Message::ClipboardPicked(ClipboardChoice(Some(false))),
+    );
+    let updated = draft.apply(&store(), &web()).unwrap();
+
+    assert_eq!(
+        updated.connections[1].settings.desktop.clipboard,
+        Some(false)
+    );
+    let shown = Draft::load(&updated, &web()).unwrap();
+    assert_eq!(shown.desktop_clipboard, Some(false));
+}
+
+#[test]
 fn choosing_inherit_clears_the_quality() {
     let mut draft = Draft::load(&store(), &web()).unwrap();
     draft.desktop_quality = Some(Quality::Lan);

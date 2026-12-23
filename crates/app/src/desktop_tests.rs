@@ -58,6 +58,7 @@ impl Fixture {
             forwards: Vec::new(),
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
+            desktop_clipboard: true,
         };
         State::start(connection, None, &self.context()).0
     }
@@ -638,4 +639,32 @@ fn pasting_an_entry_offers_it_then_presses_ctrl_v() {
         .map(|sent| matches!(sent, Input::Key { pressed: true, .. }))
         .collect();
     assert_eq!(pressed, [true, true]);
+}
+
+#[test]
+fn nothing_is_shared_by_itself_when_the_clipboard_is_off() {
+    let mut fixture = Fixture::new();
+    let mut state = fixture.start(None);
+    state.connection.desktop_clipboard = false;
+    let mut input = state.connect_for_test();
+
+    state.local_clipboard("my password".to_string());
+    state.local_picture(small_picture(1));
+    state.local_files(vec!["/tmp/a.txt".into()]);
+    assert!(input.try_recv().is_err());
+
+    let text = update(
+        &mut state,
+        Message::Clipboard("from afar".to_string()),
+        &mut fixture.context(),
+    );
+    assert_eq!(text.units(), 0);
+    let picture = update(
+        &mut state,
+        Message::ClipboardPicture(small_picture(2)),
+        &mut fixture.context(),
+    );
+    assert_eq!(picture.units(), 0);
+    // It can still be copied from the panel, on purpose.
+    assert_eq!(state.clips.history.len(), 1);
 }
