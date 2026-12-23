@@ -234,13 +234,13 @@ fn a_picked_quality_is_stored_on_the_item() {
 }
 
 #[test]
-fn a_clipboard_choice_is_stored_on_the_item_and_shown_again() {
+fn a_on_off_choice_is_stored_on_the_item_and_shown_again() {
     let mut draft = Draft::load(&store(), &web()).unwrap();
     assert_eq!(draft.desktop_clipboard, None);
 
     update(
         &mut draft,
-        Message::ClipboardPicked(ClipboardChoice(Some(false))),
+        Message::ClipboardPicked(OnOffChoice(Some(false))),
     );
     let updated = draft.apply(&store(), &web()).unwrap();
 

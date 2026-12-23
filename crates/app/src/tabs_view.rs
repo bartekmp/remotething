@@ -144,7 +144,7 @@ fn view_sized<'a>(
         layers = layers.push(rename_dialog(name));
     }
     if let Some(tab) = state.confirming_close.and_then(|id| state.index_of(id)) {
-        layers = layers.push(close_question(&state.tabs[tab].title));
+        layers = layers.push(close_question(state.tabs[tab].name()));
     }
     layers.into()
 }
@@ -157,9 +157,9 @@ fn view_tab(state: &State, index: usize, now: Instant) -> Element<'_, Message> {
             .dragged
             .is_some_and(|id| state.index_of(id) != Some(index));
 
-    let shortened = tab_bar::shortened(&tab.title);
-    let shown = shortened.as_deref().unwrap_or(tab.title.as_str());
-    let title = text(shown.to_string())
+    let name = tab.name();
+    let shortened = tab_bar::shortened(&name);
+    let title = text(shortened.clone().unwrap_or_else(|| name.clone()))
         .wrapping(text::Wrapping::None)
         .width(Length::Fill);
     let close = button(icons::view(icons::CLOSE, theme::TEXT_SMALL))
@@ -186,9 +186,15 @@ fn view_tab(state: &State, index: usize, now: Instant) -> Element<'_, Message> {
         tab_box.style(theme::tab(is_active))
     };
 
-    // A cut title shows in full when the pointer rests on the tab.
-    let tab_box: Element<'_, Message> = match shortened {
-        Some(_) => tooltip(tab_box, text(tab.title.as_str()), tooltip::Position::Bottom)
+    // When the pointer rests on the tab, a cut name shows in full, and a tab named after a
+    // program says which connection it is.
+    let hint = if name != tab.title {
+        Some(format!("{name}\n{}", tab.title))
+    } else {
+        shortened.map(|_| name)
+    };
+    let tab_box: Element<'_, Message> = match hint {
+        Some(hint) => tooltip(tab_box, text(hint), tooltip::Position::Bottom)
             .gap(4)
             .style(theme::floating)
             .into(),
@@ -344,7 +350,7 @@ fn split_sized<'a>(
 /// The tabs that do not fit on the line, as a list under the right end of the bar.
 fn overflow_list(state: &State, hidden: Vec<usize>) -> Element<'_, Message> {
     let items = hidden.into_iter().map(|index| {
-        button(text(state.tabs[index].title.as_str()))
+        button(text(state.tabs[index].name()))
             .width(Length::Fill)
             .padding([6, 10])
             .style(theme::entry(false))
@@ -469,7 +475,7 @@ fn rename_dialog(name: &str) -> Element<'_, Message> {
 }
 
 /// Asks before a live session is cut. It covers the tab so nothing else can be clicked.
-fn close_question(title: &str) -> Element<'_, Message> {
+fn close_question(title: String) -> Element<'static, Message> {
     let buttons = row![
         button(text(fl!("tabs-close-yes")))
             .style(theme::danger)

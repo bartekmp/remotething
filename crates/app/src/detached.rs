@@ -80,7 +80,7 @@ pub(crate) fn view(state: &State, id: window::Id) -> Element<'_, Message> {
 pub(crate) fn title(state: &State, id: window::Id) -> Option<String> {
     let window = state.detached.iter().find(|window| window.id == id)?;
     let tab = window.tabs.tabs.get(window.tabs.active)?;
-    Some(tab.title.clone())
+    Some(tab.name())
 }
 
 /// Runs `work` as if the tabs of `window` were the app's own.

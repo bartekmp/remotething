@@ -56,7 +56,12 @@ impl Dimensions for GridSize {
 
 /// Collects what the terminal wants to tell the remote side, such as a cursor position report.
 #[derive(Clone, Default)]
-pub(crate) struct Replies(Arc<Mutex<Vec<u8>>>, Arc<Mutex<Vec<CopiedText>>>);
+pub(crate) struct Replies(
+    Arc<Mutex<Vec<u8>>>,
+    Arc<Mutex<Vec<CopiedText>>>,
+    /// The title a program gave the terminal (OSC 0 and 2).
+    Arc<Mutex<Option<String>>>,
+);
 
 /// Text a program asked to put on the clipboard (OSC 52), as tmux and herdr do on a selection.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +85,16 @@ impl EventListener for Replies {
                         primary: kind == ClipboardType::Selection,
                         text,
                     });
+                }
+            }
+            Event::Title(title) => {
+                if let Ok(mut held) = self.2.lock() {
+                    *held = Some(title);
+                }
+            }
+            Event::ResetTitle => {
+                if let Ok(mut held) = self.2.lock() {
+                    *held = None;
                 }
             }
             _ => {}
@@ -150,6 +165,11 @@ impl Screen {
             Ok(mut copied) => std::mem::take(&mut *copied),
             Err(_) => Vec::new(),
         }
+    }
+
+    /// The title a program gave the terminal, if any.
+    pub fn title(&self) -> Option<String> {
+        self.replies.2.lock().ok()?.clone()
     }
 
     /// Applies bytes from the remote side and returns what must be sent back to it.

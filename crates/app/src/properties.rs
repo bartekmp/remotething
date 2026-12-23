@@ -11,11 +11,11 @@ use remotething_core::{
 };
 use remotething_secrets::Secret;
 
-use crate::clipboard_choice::{self, ClipboardChoice};
 use crate::credentials::Hidden;
 use crate::i18n::fl;
 use crate::icons;
 use crate::local_shell;
+use crate::on_off_choice::{self, OnOffChoice};
 use crate::quality_choice::{self, QualityChoice};
 use crate::theme;
 use crate::tree::{Selection, protocol_label};
@@ -61,6 +61,7 @@ pub struct Draft {
     /// RDP only. `None` means "inherit".
     pub desktop_quality: Option<Quality>,
     pub desktop_clipboard: Option<bool>,
+    pub program_tab_name: Option<bool>,
     /// Local shells only. Empty means the home folder.
     pub directory: String,
     /// Local shells only, as typed: `-l --rcfile "my rc"`.
@@ -106,7 +107,8 @@ pub enum Message {
     /// The file chosen in the dialog; `None` when it was cancelled.
     KeyFilePicked(Option<PathBuf>),
     QualityPicked(QualityChoice),
-    ClipboardPicked(ClipboardChoice),
+    ClipboardPicked(OnOffChoice),
+    ProgramTabNamePicked(OnOffChoice),
     SavePressed,
     DeletePressed,
 }
@@ -227,6 +229,7 @@ impl Draft {
             environment: local_shell::format_environment(&settings.local.environment),
             desktop_quality: settings.desktop.quality,
             desktop_clipboard: settings.desktop.clipboard,
+            program_tab_name: settings.program_tab_name,
             icon: icon.clone(),
             new_username: String::new(),
             new_password: Hidden(String::new()),
@@ -373,6 +376,7 @@ impl Draft {
         settings.remote_command = (!command.is_empty()).then(|| command.to_string());
         settings.desktop.quality = self.desktop_quality;
         settings.desktop.clipboard = self.desktop_clipboard;
+        settings.program_tab_name = self.program_tab_name;
     }
 }
 
@@ -428,6 +432,7 @@ pub fn update(draft: &mut Draft, message: Message) -> Option<Event> {
         Message::KeyFilePicked(None) => {}
         Message::QualityPicked(choice) => draft.desktop_quality = choice.0,
         Message::ClipboardPicked(choice) => draft.desktop_clipboard = choice.0,
+        Message::ProgramTabNamePicked(choice) => draft.program_tab_name = choice.0,
         Message::SavePressed => return Some(Event::Save),
         Message::DeletePressed => return Some(Event::Delete),
     }
@@ -539,8 +544,8 @@ pub fn view<'a>(
             fields = fields.push(labelled(
                 fl!("properties-clipboard"),
                 theme::pick(
-                    clipboard_choice::CHOICES,
-                    Some(ClipboardChoice(draft.desktop_clipboard)),
+                    on_off_choice::CHOICES,
+                    Some(OnOffChoice(draft.desktop_clipboard)),
                     Message::ClipboardPicked,
                 )
                 .width(Length::Fill),
@@ -563,6 +568,15 @@ pub fn view<'a>(
             terminal_theme_choices(terminal_themes, &draft.terminal_theme),
             &draft.terminal_theme,
             Message::TerminalThemePicked,
+        ));
+        fields = fields.push(labelled(
+            fl!("properties-program-tab-name"),
+            theme::pick(
+                on_off_choice::CHOICES,
+                Some(OnOffChoice(draft.program_tab_name)),
+                Message::ProgramTabNamePicked,
+            )
+            .width(Length::Fill),
         ));
     }
 

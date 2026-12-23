@@ -16,6 +16,9 @@ use crate::ssh::{ShellEvent, ShellInput, TerminalSize};
 const QUEUE: usize = 64;
 /// How much output is read at a time.
 const READ_SIZE: usize = 16 * 1024;
+/// How often to look which program is in front.
+#[cfg(target_os = "linux")]
+const FOREGROUND_CHECK: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// A running program.
 pub struct LocalShell {
@@ -139,6 +142,9 @@ pub fn open_with(launch: &Launch, size: TerminalSize) -> Result<LocalShell, Stri
         let _ = killer.kill();
     });
 
+    #[cfg(target_os = "linux")]
+    watch_foreground(Arc::clone(&master), events_tx.clone());
+
     // The end of the program: its output is finished first, then the end is reported.
     std::thread::spawn(move || {
         let status = child.wait().ok().map(|status| status.exit_code());
@@ -151,6 +157,37 @@ pub fn open_with(launch: &Launch, size: TerminalSize) -> Result<LocalShell, Stri
     });
 
     Ok(LocalShell { events, input })
+}
+
+/// Reports the program in front whenever it changes, until the terminal is let go of.
+#[cfg(target_os = "linux")]
+fn watch_foreground(master: SharedMaster, events: mpsc::Sender<ShellEvent>) {
+    std::thread::spawn(move || {
+        let mut reported = String::new();
+        loop {
+            std::thread::sleep(FOREGROUND_CHECK);
+            let leader = match master.lock() {
+                Ok(held) => match held.as_ref() {
+                    Some(master) => master.process_group_leader(),
+                    None => break,
+                },
+                Err(_) => break,
+            };
+            // The program may end between the two looks.
+            let Some(name) = leader
+                .and_then(|id| std::fs::read(format!("/proc/{id}/comm")).ok())
+                .map(|name| String::from_utf8_lossy(&name).trim().to_string())
+            else {
+                continue;
+            };
+            if name != reported {
+                reported.clone_from(&name);
+                if events.blocking_send(ShellEvent::Foreground(name)).is_err() {
+                    break;
+                }
+            }
+        }
+    });
 }
 
 fn resize(master: &SharedMaster, size: TerminalSize) {

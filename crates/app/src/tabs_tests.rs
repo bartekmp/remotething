@@ -24,6 +24,7 @@ fn connection(id: &str, protocol: Protocol) -> ResolvedConnection {
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
         desktop_clipboard: true,
+        program_tab_name: None,
     }
 }
 
@@ -727,7 +728,7 @@ fn a_tab_is_carried_once_the_pointer_leaves_it() {
     assert_eq!(state.carried_title(), None);
 
     state.hovered = None;
-    assert_eq!(state.carried_title(), Some(state.tabs[1].title.as_str()));
+    assert_eq!(state.carried_title(), Some(state.tabs[1].title.clone()));
 }
 
 #[test]
@@ -771,4 +772,35 @@ fn escape_cancels_a_rename() {
 
     assert_eq!(fixture.titles(), ["a"]);
     assert!(fixture.state.renaming.is_none());
+}
+
+#[test]
+fn a_typed_name_wins_over_the_name_of_the_program() {
+    let mut fixture = Fixture::new();
+    let mut shell = connection("box", Protocol::Local);
+    shell.program_tab_name = Some(true);
+    let context = Context {
+        store: &fixture.store,
+        secrets: &fixture.secrets,
+        known_hosts: &mut fixture.known_hosts,
+    };
+    let (mut session, _task) = session::State::start(shell, &context);
+    let _input = session.connect_for_test();
+    fixture.state.adopt(Tab {
+        id: 1,
+        title: "box".to_string(),
+        content: Content::Session(Box::new(session)),
+        unsaved: None,
+        renamed: false,
+    });
+    assert_eq!(fixture.state.tabs[0].name(), "box");
+    let program = remotething_remote::ssh::ShellEvent::Foreground("vim".to_string());
+    fixture.send(Message::Session(1, session::Message::Shell(program)));
+    assert_eq!(fixture.state.tabs[0].name(), "vim");
+
+    fixture.send(Message::MenuRequested(0));
+    fixture.send(Message::MenuRenamePressed);
+    fixture.send(Message::RenameTyped("mine".to_string()));
+    fixture.send(Message::RenameSubmitted);
+    assert_eq!(fixture.state.tabs[0].name(), "mine");
 }

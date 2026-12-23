@@ -148,6 +148,8 @@ pub enum ShellInput {
 pub enum ShellEvent {
     /// Bytes to feed to the terminal, escape sequences included.
     Output(Vec<u8>),
+    /// The name of the program in front, when it changes. Only shells on this machine know it.
+    Foreground(String),
     /// The shell ended, with its exit status if the server sent one.
     Closed(Option<u32>),
 }

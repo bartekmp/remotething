@@ -61,6 +61,7 @@ impl Fixture {
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
             desktop_clipboard: true,
+            program_tab_name: None,
         };
         State::start(connection, &self.context()).0
     }
@@ -358,6 +359,7 @@ fn tunnelled(fixture: &mut Fixture) -> ResolvedConnection {
         local: remotething_core::LocalSettings::default(),
         desktop_quality: Quality::Balanced,
         desktop_clipboard: true,
+        program_tab_name: None,
     }
 }
 

@@ -33,6 +33,8 @@ pub struct ResolvedConnection {
     pub desktop_quality: Quality,
     /// Whether a remote desktop shares the clipboard; it does when no level says otherwise.
     pub desktop_clipboard: bool,
+    /// Whether the tab is named after the running program, if any level says so.
+    pub program_tab_name: Option<bool>,
 }
 
 impl Settings {
@@ -49,6 +51,9 @@ impl Settings {
         }
         if self.terminal_theme.is_none() {
             self.terminal_theme = fallback.terminal_theme.clone();
+        }
+        if self.program_tab_name.is_none() {
+            self.program_tab_name = fallback.program_tab_name;
         }
         if self.remote_command.is_none() {
             self.remote_command = fallback.remote_command.clone();
@@ -99,6 +104,7 @@ impl Store {
             local: settings.local,
             desktop_quality: settings.desktop.quality.unwrap_or_default(),
             desktop_clipboard: settings.desktop.clipboard.unwrap_or(true),
+            program_tab_name: settings.program_tab_name,
         })
     }
 
@@ -212,6 +218,21 @@ mod tests {
 
         assert_eq!(text("web").as_deref(), Some("tmux new -A -s main"));
         assert_eq!(text("db").as_deref(), Some("herdr"));
+    }
+
+    #[test]
+    fn program_tab_names_come_from_the_nearest_level_that_says_so() {
+        let mut own = Settings::default();
+        let folder = Settings {
+            program_tab_name: Some(true),
+            ..Settings::default()
+        };
+        own.inherit_from(&folder);
+        assert_eq!(own.program_tab_name, Some(true));
+
+        own.program_tab_name = Some(false);
+        own.inherit_from(&folder);
+        assert_eq!(own.program_tab_name, Some(false));
     }
 
     #[test]

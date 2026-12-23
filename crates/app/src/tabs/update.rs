@@ -85,6 +85,7 @@ pub(super) fn start_quick(
         local: LocalSettings::default(),
         desktop_quality: Quality::default(),
         desktop_clipboard: true,
+        program_tab_name: None,
     };
     start_connection(id, connection, target.username.clone(), context)
 }
@@ -156,7 +157,7 @@ pub fn update(
         Message::MenuRenamePressed => {
             let tab = state.menu.take().and_then(|id| state.index_of(id));
             if let Some(tab) = tab.map(|index| &state.tabs[index]) {
-                state.renaming = Some((tab.id, tab.title.clone()));
+                state.renaming = Some((tab.id, tab.name()));
                 return operation::focus(RENAME_INPUT).chain(operation::select_all(RENAME_INPUT));
             }
         }
@@ -172,6 +173,7 @@ pub fn update(
                     && !name.is_empty()
                 {
                     tab.title = name.to_string();
+                    tab.renamed = true;
                 }
             }
         }
@@ -271,6 +273,7 @@ fn update_launcher(
     if let Some(target) = quick {
         let (title, content, task) = start_quick(id, &target, context);
         tab.title = title;
+        tab.renamed = false;
         tab.content = content;
         tab.unsaved = Some(target);
         return task;
@@ -294,6 +297,7 @@ fn update_launcher(
     // The connection takes over the tab it was picked in.
     let (title, content, task) = start(id, connection, context, recent);
     tab.title = title;
+    tab.renamed = false;
     tab.content = content;
     task
 }

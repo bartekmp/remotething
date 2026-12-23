@@ -439,6 +439,7 @@ async fn the_end_of_the_shell_is_reported_with_its_exit_status() {
         loop {
             match shell.events.recv().await {
                 Some(ShellEvent::Output(_)) => {}
+                Some(ShellEvent::Foreground(_)) => {}
                 Some(ShellEvent::Closed(status)) => return status,
                 None => panic!("the events ended without a close"),
             }

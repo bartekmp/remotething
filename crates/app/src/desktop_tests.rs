@@ -59,6 +59,7 @@ impl Fixture {
             local: remotething_core::LocalSettings::default(),
             desktop_quality: Quality::Balanced,
             desktop_clipboard: true,
+            program_tab_name: None,
         };
         State::start(connection, None, &self.context()).0
     }

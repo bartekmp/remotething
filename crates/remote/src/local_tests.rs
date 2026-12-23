@@ -17,6 +17,7 @@ async fn until_closed(events: &mut mpsc::Receiver<ShellEvent>) -> (String, Optio
     loop {
         match timeout(Duration::from_secs(10), events.recv()).await {
             Ok(Some(ShellEvent::Output(bytes))) => printed.extend(bytes),
+            Ok(Some(ShellEvent::Foreground(_))) => {}
             Ok(Some(ShellEvent::Closed(status))) => {
                 return (String::from_utf8_lossy(&printed).into_owned(), status);
             }
@@ -138,4 +139,24 @@ async fn a_folder_that_does_not_exist_is_an_error() {
     };
 
     assert!(open_with(&launch, SIZE).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_program_in_front_is_reported_when_it_changes() {
+    // An interactive shell gives each command a process group of its own.
+    let mut running = open("/bin/sh", &["-i".to_string()], SIZE).unwrap();
+    let typed = ShellInput::Data(b"sleep 30\n".to_vec());
+    running.input.send(typed).await.unwrap();
+
+    let found = timeout(Duration::from_secs(10), async {
+        while let Some(event) = running.events.recv().await {
+            if event == ShellEvent::Foreground("sleep".to_string()) {
+                return true;
+            }
+        }
+        false
+    });
+
+    assert_eq!(found.await, Ok(true));
 }
