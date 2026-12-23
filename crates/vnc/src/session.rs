@@ -19,6 +19,8 @@ use crate::input::{Input, Pointer, latin1};
 use crate::quality::{Depth, Quality};
 use crate::traffic::{Counted, Counters};
 
+/// How long a server may take to greet and to check the password.
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(20);
 /// The most pictures sent to the window per second.
 const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 /// How often the server is asked for what changed.
@@ -164,15 +166,17 @@ where
     if quality.shows_pointer() {
         connector = connector.add_encoding(VncEncoding::CursorPseudo);
     }
-    let client = connector
+    let connector = connector
         .add_encoding(VncEncoding::DesktopSizePseudo)
         // A server that can resize says so with this; there is nothing to ask the user.
         .add_encoding(VncEncoding::ExtendedDesktopSizePseudo)
         .allow_shared(true)
         .set_pixel_format(depth.pixel_format())
-        .build()?
-        .try_start()
-        .await?
+        .build()?;
+    // Without a limit, anything that takes the connection and stays silent would hang it.
+    let client = tokio::time::timeout(SIGN_IN_TIMEOUT, connector.try_start())
+        .await
+        .map_err(|_| Error::NoAnswer)??
         .finish()?;
 
     let (events_tx, events) = mpsc::channel(QUEUE);
@@ -486,5 +490,16 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
 
         assert!(dial("127.0.0.1", port).await.unwrap().nodelay().unwrap());
+    }
+
+    /// The clock is paused, so the wait for the limit takes no time.
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_stays_silent_is_given_up_on() {
+        let (stream, _silent_server) = tokio::io::duplex(1024);
+
+        let opening = connect_over(stream, None, Quality::default(), None);
+        let result = tokio::time::timeout(SIGN_IN_TIMEOUT * 2, opening).await;
+
+        assert!(matches!(result, Ok(Err(Error::NoAnswer))));
     }
 }
