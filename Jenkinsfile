@@ -11,6 +11,10 @@ pipeline {
             args '-u root -v remotething-cargo-registry:/usr/local/cargo/registry -v remotething-cache:/cache'
         }
     }
+    options {
+        // Each build archives about 440 MB; older builds keep only their logs.
+        buildDiscarder(logRotator(artifactNumToKeepStr: '10'))
+    }
     environment {
         CARGO_TARGET_DIR = '/cache/target'
         // Incremental caches are huge and a clean CI build gains nothing from them.
