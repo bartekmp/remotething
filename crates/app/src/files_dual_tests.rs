@@ -1,6 +1,7 @@
 //! Tests of `files_dual.rs`.
 
 use super::*;
+use crate::files_pane::Status;
 use crate::transfer_queue::Direction;
 
 fn local_pane(root: &str) -> State {

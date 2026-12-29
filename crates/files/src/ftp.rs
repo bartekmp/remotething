@@ -20,6 +20,7 @@ use tokio::sync::Mutex;
 use crate::entry::{Entry, EntryKind, sort};
 use crate::fs::{OnProgress, RemoteFs};
 use crate::ftp_tls::{Finding, pinned_config};
+use crate::reason::explain;
 use crate::transfer::{Failure, Transferred, copy};
 use crate::{Error, Result};
 
@@ -114,14 +115,14 @@ fn remote(action: &'static str, path: &str, error: impl std::fmt::Display) -> Er
     Error::Remote {
         action,
         path: path.to_string(),
-        reason: error.to_string(),
+        reason: explain(path, &error.to_string()),
     }
 }
 
 fn local(path: &Path, error: std::io::Error) -> Error {
     Error::Local {
         path: path.to_path_buf(),
-        reason: error.to_string(),
+        reason: explain(&path.to_string_lossy(), &error.to_string()),
     }
 }
 
@@ -147,11 +148,11 @@ macro_rules! on_control {
 #[async_trait]
 impl RemoteFs for FtpFs {
     async fn home(&self) -> Result<String> {
-        on_control!(self, "cannot find the home folder", ".", ftp => ftp.pwd())
+        on_control!(self, "Cannot find the home folder", ".", ftp => ftp.pwd())
     }
 
     async fn list(&self, folder: &str) -> Result<Vec<Entry>> {
-        let lines = on_control!(self, "cannot list", folder, ftp => ftp.list(Some(folder)))?;
+        let lines = on_control!(self, "Cannot open", folder, ftp => ftp.list(Some(folder)))?;
         let mut entries: Vec<Entry> = lines
             .iter()
             // Lines that are not entries, such as "total 12", do not parse and are skipped.
@@ -174,12 +175,12 @@ impl RemoteFs for FtpFs {
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
-        let size = on_control!(self, "cannot look at", path, ftp => ftp.size(path))?;
+        let size = on_control!(self, "Cannot check", path, ftp => ftp.size(path))?;
         Ok(size as u64)
     }
 
     async fn create_folder(&self, path: &str) -> Result<()> {
-        on_control!(self, "cannot create", path, ftp => ftp.mkdir(path))
+        on_control!(self, "Cannot create", path, ftp => ftp.mkdir(path))
     }
 
     async fn create_folders(&self, folder: &str) -> Result<()> {
@@ -198,20 +199,20 @@ impl RemoteFs for FtpFs {
         // FTP servers differ in whether renaming onto a taken name replaces it; never do.
         if self.exists(to).await? {
             return Err(remote(
-                "cannot rename",
+                "Cannot rename",
                 from,
                 "the new name is already taken",
             ));
         }
-        on_control!(self, "cannot rename", from, ftp => ftp.rename(from, to))
+        on_control!(self, "Cannot rename", from, ftp => ftp.rename(from, to))
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
-        on_control!(self, "cannot delete", path, ftp => ftp.rm(path))
+        on_control!(self, "Cannot delete", path, ftp => ftp.rm(path))
     }
 
     async fn remove_folder(&self, path: &str) -> Result<()> {
-        on_control!(self, "cannot delete", path, ftp => ftp.rmdir(path))
+        on_control!(self, "Cannot delete", path, ftp => ftp.rmdir(path))
     }
 
     async fn read_start(&self, path: &str, limit: u64) -> Result<(Vec<u8>, bool)> {
@@ -219,14 +220,14 @@ impl RemoteFs for FtpFs {
         let mut source = ftp
             .retr_as_stream(path)
             .await
-            .map_err(|error| remote("cannot open", path, error))?;
+            .map_err(|error| remote("Cannot open", path, error))?;
         // One byte more than asked for tells whether the file is longer.
         let mut bytes = Vec::new();
         (&mut source)
             .take(limit + 1)
             .read_to_end(&mut bytes)
             .await
-            .map_err(|error| remote("cannot read", path, error))?;
+            .map_err(|error| remote("Cannot read", path, error))?;
         // The rest of the file is not wanted: dropping the connection ends the transfer.
         drop(source);
         let longer = bytes.len() as u64 > limit;
@@ -261,12 +262,12 @@ impl RemoteFs for FtpFs {
         if offset > 0 {
             ftp.resume_transfer(offset as usize)
                 .await
-                .map_err(|error| remote("cannot continue", remote_file, error))?;
+                .map_err(|error| remote("Cannot resume", remote_file, error))?;
         }
         let mut source = ftp
             .retr_as_stream(remote_file)
             .await
-            .map_err(|error| remote("cannot open", remote_file, error))?;
+            .map_err(|error| remote("Cannot open", remote_file, error))?;
         let mut options = tokio::fs::OpenOptions::new();
         if offset > 0 {
             options.append(true);
@@ -281,7 +282,7 @@ impl RemoteFs for FtpFs {
         let done = copy(&mut source, &mut target, offset, total, progress)
             .await
             .map_err(|failure| match failure {
-                Failure::Reading(error) => remote("cannot download", remote_file, error),
+                Failure::Reading(error) => remote("Cannot download", remote_file, error),
                 Failure::Writing(error) => local(local_file, error),
             })?;
         target
@@ -291,7 +292,7 @@ impl RemoteFs for FtpFs {
         source
             .finish()
             .await
-            .map_err(|error| remote("cannot download", remote_file, error))?;
+            .map_err(|error| remote("Cannot download", remote_file, error))?;
         Ok(Transferred {
             bytes: done,
             resumed_from: offset,
@@ -338,18 +339,18 @@ impl RemoteFs for FtpFs {
         } else {
             ftp.put_with_stream(remote_file).await
         }
-        .map_err(|error| remote("cannot create", remote_file, error))?;
+        .map_err(|error| remote("Cannot create", remote_file, error))?;
 
         let done = copy(&mut source, &mut target, offset, total, progress)
             .await
             .map_err(|failure| match failure {
                 Failure::Reading(error) => local(local_file, error),
-                Failure::Writing(error) => remote("cannot upload", remote_file, error),
+                Failure::Writing(error) => remote("Cannot upload", remote_file, error),
             })?;
         target
             .finish()
             .await
-            .map_err(|error| remote("cannot finish", remote_file, error))?;
+            .map_err(|error| remote("Cannot finish writing", remote_file, error))?;
         Ok(Transferred {
             bytes: done,
             resumed_from: offset,

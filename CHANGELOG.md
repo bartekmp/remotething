@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-29
+
+- Files: when something fails, the message says why in plain words, such as "you do not have permission for this" or "the folder is not empty", and it goes away after 10 seconds.
+
 ## 1.5.0 - 2026-12-29
 
 - Closing the main window asks first when a connection is still active.

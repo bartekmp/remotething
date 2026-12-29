@@ -1,6 +1,7 @@
 //! Tests of `files_menu.rs`.
 
 use super::*;
+use crate::files_pane::{Status, update};
 
 fn pane() -> State {
     let mut state = State::empty();
@@ -150,6 +151,19 @@ fn a_failed_operation_shows_its_reason() {
         state.status,
         Some(Status::Failed("cannot delete /x: failure".to_string()))
     );
+}
+
+#[test]
+fn a_problem_goes_away_after_a_while_but_a_newer_one_stays() {
+    let mut state = pane();
+
+    let _ = done(&mut state, Err("first".to_string()));
+    let _ = done(&mut state, Err("second".to_string()));
+    let _ = update(&mut state, Message::ProblemExpired(1));
+    assert_eq!(state.status, Some(Status::Failed("second".to_string())));
+
+    let _ = update(&mut state, Message::ProblemExpired(2));
+    assert_eq!(state.status, None);
 }
 
 #[test]

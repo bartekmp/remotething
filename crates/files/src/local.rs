@@ -11,6 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::entry::{Entry, EntryKind, sort};
 use crate::fs::{OnProgress, RemoteFs};
+use crate::reason::explain;
 use crate::transfer::{Failure, Transferred, copy};
 use crate::{Error, Result};
 
@@ -29,12 +30,12 @@ impl RemoteFs for LocalFs {
     async fn list(&self, folder: &str) -> Result<Vec<Entry>> {
         let mut reader = tokio::fs::read_dir(folder)
             .await
-            .map_err(|error| fail("cannot list", folder, error))?;
+            .map_err(|error| fail("Cannot open", folder, error))?;
         let mut entries = Vec::new();
         while let Some(item) = reader
             .next_entry()
             .await
-            .map_err(|error| fail("cannot list", folder, error))?
+            .map_err(|error| fail("Cannot open", folder, error))?
         {
             // A file that vanishes between the listing and the lookup is simply skipped.
             let Ok(metadata) = tokio::fs::symlink_metadata(item.path()).await else {
@@ -64,64 +65,64 @@ impl RemoteFs for LocalFs {
     async fn exists(&self, path: &str) -> Result<bool> {
         tokio::fs::try_exists(path)
             .await
-            .map_err(|error| fail("cannot look at", path, error))
+            .map_err(|error| fail("Cannot check", path, error))
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
         let metadata = tokio::fs::metadata(path)
             .await
-            .map_err(|error| fail("cannot look at", path, error))?;
+            .map_err(|error| fail("Cannot check", path, error))?;
         Ok(metadata.len())
     }
 
     async fn create_folder(&self, path: &str) -> Result<()> {
         tokio::fs::create_dir(path)
             .await
-            .map_err(|error| fail("cannot create", path, error))
+            .map_err(|error| fail("Cannot create", path, error))
     }
 
     async fn create_folders(&self, folder: &str) -> Result<()> {
         tokio::fs::create_dir_all(folder)
             .await
-            .map_err(|error| fail("cannot create", folder, error))
+            .map_err(|error| fail("Cannot create", folder, error))
     }
 
     async fn rename(&self, from: &str, to: &str) -> Result<()> {
         // The operating system would silently replace a file that is there.
         if self.exists(to).await? {
             return Err(Error::Remote {
-                action: "cannot rename",
+                action: "Cannot rename",
                 path: to.to_string(),
                 reason: "the name is taken".to_string(),
             });
         }
         tokio::fs::rename(from, to)
             .await
-            .map_err(|error| fail("cannot rename", from, error))
+            .map_err(|error| fail("Cannot rename", from, error))
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
         tokio::fs::remove_file(path)
             .await
-            .map_err(|error| fail("cannot delete", path, error))
+            .map_err(|error| fail("Cannot delete", path, error))
     }
 
     async fn remove_folder(&self, path: &str) -> Result<()> {
         tokio::fs::remove_dir(path)
             .await
-            .map_err(|error| fail("cannot delete", path, error))
+            .map_err(|error| fail("Cannot delete", path, error))
     }
 
     async fn read_start(&self, path: &str, limit: u64) -> Result<(Vec<u8>, bool)> {
         let file = tokio::fs::File::open(path)
             .await
-            .map_err(|error| fail("cannot open", path, error))?;
+            .map_err(|error| fail("Cannot open", path, error))?;
         let mut data = Vec::new();
         // One byte more than asked tells whether the file goes on.
         file.take(limit + 1)
             .read_to_end(&mut data)
             .await
-            .map_err(|error| fail("cannot read", path, error))?;
+            .map_err(|error| fail("Cannot read", path, error))?;
         let more = data.len() as u64 > limit;
         data.truncate(limit as usize);
         Ok((data, more))
@@ -229,14 +230,14 @@ fn fail(action: &'static str, path: &str, error: std::io::Error) -> Error {
     Error::Remote {
         action,
         path: path.to_string(),
-        reason: error.to_string(),
+        reason: explain(path, &error.to_string()),
     }
 }
 
 fn local(path: &Path, error: std::io::Error) -> Error {
     Error::Local {
         path: path.to_path_buf(),
-        reason: error.to_string(),
+        reason: explain(&path.to_string_lossy(), &error.to_string()),
     }
 }
 

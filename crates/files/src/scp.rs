@@ -12,6 +12,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::entry::{Entry, EntryKind, sort};
 use crate::fs::{OnProgress, RemoteFs};
+use crate::reason::explain;
 use crate::transfer::{Failure, Transferred, copy};
 use crate::{Error, Result};
 
@@ -49,7 +50,7 @@ impl ScpFs {
 impl RemoteFs for ScpFs {
     async fn home(&self) -> Result<String> {
         let output = self
-            .run("cannot find the home folder", ".", "pwd".to_string())
+            .run("Cannot find the home folder", ".", "pwd".to_string())
             .await?;
         Ok(text(&output.stdout).trim().to_string())
     }
@@ -60,11 +61,11 @@ impl RemoteFs for ScpFs {
         // GNU ls can give the time as seconds since 1970; others refuse the option and
         // are asked again without it, which leaves the entries without a time.
         let with_time = format!("LC_ALL=C ls -lAn --time-style=+%s -- {target}");
-        let (output, date_fields) = match self.run("cannot list", folder, with_time).await {
+        let (output, date_fields) = match self.run("Cannot open", folder, with_time).await {
             Ok(output) => (output, 1),
             Err(_) => {
                 let plain = format!("LC_ALL=C ls -lAn -- {target}");
-                (self.run("cannot list", folder, plain).await?, 3)
+                (self.run("Cannot open", folder, plain).await?, 3)
             }
         };
         let mut entries: Vec<Entry> = text(&output.stdout)
@@ -80,33 +81,33 @@ impl RemoteFs for ScpFs {
             .connection
             .exec(&format!("test -e {}", quote(path)))
             .await
-            .map_err(|error| remote("cannot look at", path, error))?;
+            .map_err(|error| remote("Cannot check", path, error))?;
         match output.status {
             Some(0) => Ok(true),
             Some(1) => Ok(false),
-            _ => Err(remote("cannot look at", path, output.complaint())),
+            _ => Err(remote("Cannot check", path, output.complaint())),
         }
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
         let output = self
-            .run("cannot look at", path, format!("wc -c < {}", quote(path)))
+            .run("Cannot check", path, format!("wc -c < {}", quote(path)))
             .await?;
         text(&output.stdout)
             .trim()
             .parse()
-            .map_err(|_| remote("cannot look at", path, "the size is not a number"))
+            .map_err(|_| remote("Cannot check", path, "the size is not a number"))
     }
 
     async fn create_folder(&self, path: &str) -> Result<()> {
-        self.run("cannot create", path, format!("mkdir -- {}", quote(path)))
+        self.run("Cannot create", path, format!("mkdir -- {}", quote(path)))
             .await
             .map(|_| ())
     }
 
     async fn create_folders(&self, folder: &str) -> Result<()> {
         self.run(
-            "cannot create",
+            "Cannot create",
             folder,
             format!("mkdir -p -- {}", quote(folder)),
         )
@@ -120,17 +121,17 @@ impl RemoteFs for ScpFs {
             from = quote(from),
             to = quote(to),
         );
-        self.run("cannot rename", from, command).await.map(|_| ())
+        self.run("Cannot rename", from, command).await.map(|_| ())
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
-        self.run("cannot delete", path, format!("rm -- {}", quote(path)))
+        self.run("Cannot delete", path, format!("rm -- {}", quote(path)))
             .await
             .map(|_| ())
     }
 
     async fn remove_folder(&self, path: &str) -> Result<()> {
-        self.run("cannot delete", path, format!("rmdir -- {}", quote(path)))
+        self.run("Cannot delete", path, format!("rmdir -- {}", quote(path)))
             .await
             .map(|_| ())
     }
@@ -138,7 +139,7 @@ impl RemoteFs for ScpFs {
     async fn read_start(&self, path: &str, limit: u64) -> Result<(Vec<u8>, bool)> {
         // One byte more than asked for tells whether the file is longer.
         let command = format!("head -c {} -- {}", limit + 1, quote(path));
-        let mut bytes = self.run("cannot read", path, command).await?.stdout;
+        let mut bytes = self.run("Cannot read", path, command).await?.stdout;
         let longer = bytes.len() as u64 > limit;
         bytes.truncate(limit as usize);
         Ok((bytes, longer))
@@ -160,8 +161,8 @@ impl RemoteFs for ScpFs {
             .connection
             .exec_stream(&format!("scp -f -- {}", quote(remote_file)))
             .await
-            .map_err(|error| remote("cannot download", remote_file, error))?;
-        let failed = |reason: String| remote("cannot download", remote_file, reason);
+            .map_err(|error| remote("Cannot download", remote_file, error))?;
+        let failed = |reason: String| remote("Cannot download", remote_file, reason);
 
         stream
             .write_all(&[0])
@@ -221,8 +222,8 @@ impl RemoteFs for ScpFs {
             .connection
             .exec_stream(&format!("scp -t -- {}", quote(remote_file)))
             .await
-            .map_err(|error| remote("cannot upload", remote_file, error))?;
-        let failed = |reason: String| remote("cannot upload", remote_file, reason);
+            .map_err(|error| remote("Cannot upload", remote_file, error))?;
+        let failed = |reason: String| remote("Cannot upload", remote_file, reason);
 
         read_ack(&mut stream).await.map_err(failed)?;
         let name = remote_file.rsplit('/').next().unwrap_or(remote_file);
@@ -389,14 +390,14 @@ fn remote(action: &'static str, path: &str, error: impl std::fmt::Display) -> Er
     Error::Remote {
         action,
         path: path.to_string(),
-        reason: error.to_string(),
+        reason: explain(path, &error.to_string()),
     }
 }
 
 fn local(path: &Path, error: std::io::Error) -> Error {
     Error::Local {
         path: path.to_path_buf(),
-        reason: error.to_string(),
+        reason: explain(&path.to_string_lossy(), &error.to_string()),
     }
 }
 

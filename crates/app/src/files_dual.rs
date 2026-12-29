@@ -9,7 +9,7 @@ use iced::Task;
 use remotething_files::{EntryKind, LocalFs, RemoteFs};
 
 use crate::files_folders::is_plain_name;
-use crate::files_pane::{Message, State, Status};
+use crate::files_pane::{Message, State};
 use crate::files_queueing::{check_upload, download_folder, start_download};
 
 /// Shows the local pane, or hides it when it is showing.
@@ -41,21 +41,14 @@ pub(crate) fn copy_to_local(state: &mut State) -> Task<Message> {
     let name = selected.and_then(|path| path.rsplit('/').next());
     if name.is_some_and(|name| !is_plain_name(name)) {
         let shown = selected.unwrap_or_default().to_string();
-        state.status = Some(Status::Failed(crate::i18n::fl!(
-            "files-unsafe-name",
-            name = shown
-        )));
-        return Task::none();
+        return state.show_problem(crate::i18n::fl!("files-unsafe-name", name = shown));
     }
     if let Some(path) = state.selected_file() {
         let name = path.rsplit('/').next().unwrap_or(path);
         let local = PathBuf::from(remotething_files::join(&folder, name));
         // A copy never replaces a local file silently.
         return match local.exists() {
-            true => {
-                state.status = Some(Status::Failed(crate::files_dual::exists_message(&local)));
-                Task::none()
-            }
+            true => state.show_problem(exists_message(&local)),
             false => start_download(state, local),
         };
     }
