@@ -106,6 +106,9 @@ fn main_view(state: &State) -> Element<'_, Message> {
     if let Some(question) = &state.removal {
         layers = layers.push(removal::view(question).map(Message::Removal));
     }
+    if state.confirming_quit {
+        layers = layers.push(crate::quit::view(state).map(Message::Quit));
+    }
     layers.into()
 }
 

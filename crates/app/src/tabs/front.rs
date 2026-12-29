@@ -45,6 +45,11 @@ impl State {
         }
     }
 
+    /// How many tabs hold a connection that closing them would cut.
+    pub(crate) fn live_count(&self) -> usize {
+        self.tabs.iter().filter(|tab| tab.is_live()).count()
+    }
+
     pub fn front_is_terminal(&self) -> bool {
         self.tabs.get(self.active).is_some_and(Tab::is_live)
     }

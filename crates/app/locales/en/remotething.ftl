@@ -259,6 +259,14 @@ removal-contents = It holds { $folders } folders and { $connections } connection
 removal-yes = Remove
 removal-no = Keep
 
+quit-question = Close Remotething?
+quit-explain = { $count ->
+    [one] A connection is still active. Closing the app disconnects it.
+   *[other] { $count } connections are still active. Closing the app disconnects them.
+}
+quit-yes = Close
+quit-no = Keep open
+
 preview-title = Import connections
 preview-explain = The connections in the file. Tick the ones to add; their folders, credentials and jump hosts come with them. Nothing that exists is changed, and passwords are not in the file.
 preview-none = The file holds no connections.
