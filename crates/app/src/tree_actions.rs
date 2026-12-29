@@ -28,8 +28,8 @@ pub(crate) fn on_tree_event(state: &mut State, event: tree::Event) -> Task<Messa
             state.tree.escape();
             return state.open(&first.id);
         }
-        tree::Event::NewFolder => state.add_folder(state.folder_for_new_item()),
-        tree::Event::NewConnection => state.add_connection(state.folder_for_new_item()),
+        tree::Event::NewFolder => return state.add_folder(state.folder_for_new_item()),
+        tree::Event::NewConnection => return state.add_connection(state.folder_for_new_item()),
         tree::Event::ShowCredentials => state.tabs.open_page(crate::tabs::Page::Credentials),
         tree::Event::Menu(target) => {
             if target.is_some() {
@@ -62,8 +62,8 @@ pub(crate) fn on_menu(state: &mut State, message: menu::Message) -> Task<Message
     };
 
     match (message, target) {
-        (menu::Message::NewFolder, _) => state.add_folder(folder),
-        (menu::Message::NewConnection, _) => state.add_connection(folder),
+        (menu::Message::NewFolder, _) => return state.add_folder(folder),
+        (menu::Message::NewConnection, _) => return state.add_connection(folder),
         (menu::Message::Connect, Some(Selection::Connection(id))) => return state.open(id),
         (menu::Message::Edit, Some(_)) => state.properties_open = true,
         (menu::Message::Rename, Some(item)) => {

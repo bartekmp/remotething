@@ -25,6 +25,8 @@ const SCROLLBAR_ROOM: f32 = 14.0;
 
 /// Space between fields, and above and below the line between groups.
 const FIELD_GAP: f32 = 12.0;
+/// The name field, to put the cursor there for a new item.
+pub const NAME_INPUT: &str = "properties-name";
 
 const PROTOCOLS: [ProtocolChoice; 10] = [
     ProtocolChoice(Protocol::Ssh),
@@ -174,6 +176,14 @@ impl fmt::Display for ProtocolChoice {
 }
 
 impl Draft {
+    /// Empties the host while it still holds the example of a new connection. The field shows
+    /// the example as a hint instead.
+    pub(crate) fn clear_example_host(&mut self) {
+        if self.host == fl!("tree-new-connection-host") {
+            self.host.clear();
+        }
+    }
+
     /// The current values of the selected item, or `None` if it no longer exists.
     pub fn load(store: &Store, selection: &Selection) -> Option<Draft> {
         match selection {
@@ -409,8 +419,8 @@ pub fn update(draft: &mut Draft, message: Message) -> Option<Event> {
         Message::ProtocolPicked(choice) => {
             draft.protocol = choice.0;
             // The address a new connection starts with means nothing as a shell.
-            if choice.0 == Protocol::Local && draft.host == fl!("tree-new-connection-host") {
-                draft.host.clear();
+            if choice.0 == Protocol::Local {
+                draft.clear_example_host();
             }
         }
         Message::ParentPicked(choice) => draft.parent = choice.id,
@@ -460,7 +470,9 @@ pub fn view<'a>(
 
     fields = fields.push(labelled(
         fl!("properties-name"),
-        theme::input("", &draft.name).on_input(Message::NameChanged),
+        theme::input("", &draft.name)
+            .id(NAME_INPUT)
+            .on_input(Message::NameChanged),
     ));
 
     let is_local = is_connection && draft.protocol == Protocol::Local;
@@ -479,7 +491,8 @@ pub fn view<'a>(
     } else if is_connection {
         fields = fields.push(labelled(
             fl!("properties-host"),
-            theme::input("", &draft.host).on_input(Message::HostChanged),
+            theme::input(&fl!("tree-new-connection-host"), &draft.host)
+                .on_input(Message::HostChanged),
         ));
         fields = fields.push(protocol);
     }

@@ -6,12 +6,14 @@ use remotething_core::{
 };
 
 use iced::Task;
+use iced::widget::operation;
 
 use crate::app::{Centre, Message, State};
 use crate::credentials::SecretAction;
 use crate::i18n::fl;
 use crate::import_preview;
 use crate::organise;
+use crate::properties;
 use crate::removal;
 use crate::session;
 use crate::tree::{DropTarget, Selection};
@@ -37,7 +39,7 @@ impl State {
         }
     }
 
-    pub(crate) fn add_folder(&mut self, parent: Option<String>) {
+    pub(crate) fn add_folder(&mut self, parent: Option<String>) -> Task<Message> {
         let name = fl!("tree-new-folder-name");
         let folder = Folder {
             id: self.store.new_folder_id(&name),
@@ -54,14 +56,13 @@ impl State {
         let fresh = Fresh::Folder(folder.clone());
         let mut updated = self.store.clone();
         updated.folders.push(folder);
-        if self.commit(updated) {
-            self.select(Some(selection));
-            self.properties_open = true;
-            self.fresh = Some(fresh);
+        if !self.commit(updated) {
+            return Task::none();
         }
+        self.show_new_item(selection, fresh)
     }
 
-    pub(crate) fn add_connection(&mut self, parent: Option<String>) {
+    pub(crate) fn add_connection(&mut self, parent: Option<String>) -> Task<Message> {
         let name = fl!("tree-new-connection-name");
         let connection = Connection {
             id: self.store.new_connection_id(&name),
@@ -80,11 +81,22 @@ impl State {
         let fresh = Fresh::Connection(connection.clone());
         let mut updated = self.store.clone();
         updated.connections.push(connection);
-        if self.commit(updated) {
-            self.select(Some(selection));
-            self.properties_open = true;
-            self.fresh = Some(fresh);
+        if !self.commit(updated) {
+            return Task::none();
         }
+        self.show_new_item(selection, fresh)
+    }
+
+    /// Opens the properties of a new item, ready to type its name over the suggested one.
+    fn show_new_item(&mut self, selection: Selection, fresh: Fresh) -> Task<Message> {
+        self.select(Some(selection));
+        if let Some(draft) = &mut self.draft {
+            draft.clear_example_host();
+        }
+        self.properties_open = true;
+        self.fresh = Some(fresh);
+        operation::focus(properties::NAME_INPUT)
+            .chain(operation::select_all(properties::NAME_INPUT))
     }
 
     /// Closes the properties panel. A new item that was never filled in or saved goes away,

@@ -989,6 +989,10 @@ fn a_new_connection_that_was_saved_stays_when_the_panel_closes() {
         &mut state,
         properties::Message::NameChanged("db-01".to_string()),
     );
+    properties(
+        &mut state,
+        properties::Message::HostChanged("db-01.example.net".to_string()),
+    );
     properties(&mut state, properties::Message::SavePressed);
     let _ = update(&mut state, Message::PropertiesClosed);
 

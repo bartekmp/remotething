@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.9.0 - 2026-12-29
+
+- New folders and connections: the cursor is in the **Name** field with the suggested name selected, so you can type at once and go on with Tab. **Host** starts empty.
+
 ## 1.8.0 - 2026-12-29
 
 - Saved passwords: a system keyring that is slow or starts after the app is now found and used by itself. Before, the app asked for a master password and your saved passwords seemed gone until a restart.
