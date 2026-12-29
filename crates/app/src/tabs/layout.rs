@@ -173,6 +173,9 @@ impl State {
     /// With `animate`, the tab that moved glows for a moment so the eye finds it.
     pub fn release(&mut self, animate: bool) {
         self.resizing = false;
+        for tab in &mut self.tabs {
+            tab.release_side_panes();
+        }
         let (Some(id), Some(target)) = (self.dragged.take(), self.hovered) else {
             return;
         };

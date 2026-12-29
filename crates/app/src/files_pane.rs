@@ -20,8 +20,6 @@ use crate::files_queueing::{
 use crate::i18n::fl;
 use crate::transfer_queue::{Direction, Queue};
 
-pub const WIDTH: f32 = 320.0;
-
 /// How long a problem stays at the bottom: enough to read two lines twice.
 const PROBLEM_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -63,6 +61,8 @@ pub struct State {
     pub(crate) closable: bool,
     /// True when the pane fills the whole tab instead of sitting beside the terminal.
     pub(crate) zoomed: bool,
+    /// Whether the left edge of the pane is being dragged.
+    pub(crate) resizing: bool,
     /// Whether rows show permissions and modification time.
     pub(crate) details: bool,
     /// How wide the detail columns are.
@@ -167,6 +167,8 @@ pub enum Message {
     ColumnMoved(f32),
     /// The button was released, or the pointer left the header.
     ColumnReleased,
+    /// The left edge of the pane beside a terminal is dragged.
+    Edge(crate::side_pane::Edge),
     /// A message for the local pane.
     Other(Box<Message>),
     /// "Copy to this computer": the selection here goes into the local folder.
@@ -246,6 +248,7 @@ impl State {
             menu: None,
             closable: true,
             zoomed: false,
+            resizing: false,
             details: true,
             columns: crate::files_columns::Widths::saved(),
             column_drag: None,
@@ -499,7 +502,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             Task::none()
         }
         Message::DetailsToggled => {
-            state.details = !state.details && !state.is_compact();
+            state.details = !state.details;
             Task::none()
         }
         Message::ColumnPressed(column) => {
@@ -517,6 +520,10 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             if state.column_drag.take().is_some() {
                 state.columns.settle();
             }
+            Task::none()
+        }
+        Message::Edge(edge) => {
+            crate::side_pane::update(crate::side_pane::Pane::Files, &mut state.resizing, edge);
             Task::none()
         }
         Message::LocalToggled => files_dual::toggle(state),

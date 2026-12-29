@@ -1,6 +1,8 @@
 //! How an SSH session looks in each of its stages.
 
-use iced::widget::{button, column, container, opaque, row, stack, text};
+use iced::widget::{
+    Container, button, column, container, opaque, responsive, row, space, stack, text,
+};
 use iced::{Element, Font, Length};
 
 use crate::challenge;
@@ -12,10 +14,11 @@ use crate::host_key_view;
 use crate::i18n::fl;
 use crate::paste;
 use crate::search;
-use crate::session::{Form, Message, Stage, State};
+use crate::session::{Form, Live, Message, Stage, State};
 use crate::session_strip;
+use crate::side_pane::{self, Pane};
 use crate::status_bar;
-use crate::terminal_view;
+use crate::terminal_view::{self, Palette};
 use crate::theme;
 
 const FORM_WIDTH: f32 = 360.0;
@@ -45,54 +48,32 @@ pub fn view<'a>(
                 .as_deref()
                 .and_then(|name| themes.library.get(name))
                 .map(crate::terminal_theme::Theme::palette);
-            let terminal =
-                terminal_view::view(&live.screen, &live.cache, Message::Terminal, palette);
-            let terminal = match &live.pending_paste {
-                Some(pending) => stack![terminal, paste_question(pending)].into(),
-                None => terminal,
-            };
-            // Search, and browsing the server's files when there is a server to browse.
-            let mut buttons = row![].spacing(6);
-            let search_button = button(text(fl!("search-open")).size(theme::TEXT_SMALL))
-                .style(theme::pill)
-                .on_press(Message::SearchPressed);
-            buttons = buttons.push(search_button);
-            let clips_button = button(text(state.clips.button_label()).size(theme::TEXT_SMALL))
-                .style(theme::pill)
-                .on_press(Message::Clips(clipboard_panel::Message::Toggled));
-            buttons = buttons.push(clips_button);
-            if live.files.is_none() && live.connection.is_some() {
-                let browse = button(text(fl!("files-browse")).size(theme::TEXT_SMALL))
-                    .style(theme::pill)
-                    .on_press(Message::BrowseFilesPressed);
-                buttons = buttons.push(browse);
-            }
-            // Over the terminal only, so the buttons above it stay in reach.
-            let terminal = clipboard_panel::over(terminal, &state.clips, Message::Clips);
-            let toolbar = container(buttons).align_right(Length::Fill);
-            let terminal: Element<'_, Message> = column![toolbar, terminal].spacing(6).into();
             let body: Element<'_, Message> = match &live.files {
+                // The terminal stays alive behind it; only its view is left out.
+                Some(pane) if pane.zoomed => files_box(files_view::view(pane), Length::Fill).into(),
                 // The pane takes its own space beside the terminal; it does not cover it.
-                Some(pane) => {
-                    let zoomed = pane.zoomed;
-                    let width = if zoomed {
-                        Length::Fill
-                    } else {
-                        Length::Fixed(files_pane::WIDTH)
-                    };
-                    let pane = container(files_view::view(pane).map(Message::Files))
-                        .width(width)
-                        .height(Length::Fill)
-                        .padding(theme::GAP)
-                        .style(theme::chip);
-                    if zoomed {
-                        // The terminal stays alive behind it; only its view is left out.
-                        pane.into()
-                    } else {
-                        row![terminal, pane].spacing(theme::GAP).into()
-                    }
-                }
-                None => terminal,
+                Some(pane) => responsive(move |area| {
+                    let width = side_pane::width_in(Pane::Files, area.width);
+                    let files = files_view::view_beside(pane, width);
+                    // A layer above the terminal, whose text may reach under it during a drag.
+                    // The box lets it shine through, so the colour of the tab goes behind it.
+                    let files = container(files_box(files, Length::Fixed(width)))
+                        .style(|theme| container::Style {
+                            background: theme::panel(theme).background,
+                            ..container::Style::default()
+                        })
+                        .into();
+                    let room_for_pane = space().width(Length::Fixed(width + theme::GAP));
+                    stack![
+                        row![terminal_with_toolbar(state, live, palette), room_for_pane],
+                        side_pane::layer(files, area.width, pane.resizing, |edge| {
+                            Message::Files(files_pane::Message::Edge(edge))
+                        }),
+                    ]
+                    .into()
+                })
+                .into(),
+                None => terminal_with_toolbar(state, live, palette),
             };
             let mut layers = column![].spacing(6);
             if let Some(bar) = live.forwards.view() {
@@ -142,6 +123,54 @@ pub fn view<'a>(
             )
         }
     }
+}
+
+/// The terminal with the buttons above it, and what lies over it.
+fn terminal_with_toolbar<'a>(
+    state: &'a State,
+    live: &'a Live,
+    palette: Option<Palette>,
+) -> Element<'a, Message> {
+    let resizing = live.files.as_ref().is_some_and(|pane| pane.resizing);
+    let terminal = terminal_view::view(
+        &live.screen,
+        &live.cache,
+        Message::Terminal,
+        palette,
+        resizing,
+    );
+    let terminal = match &live.pending_paste {
+        Some(pending) => stack![terminal, paste_question(pending)].into(),
+        None => terminal,
+    };
+    // Search, and browsing the server's files when there is a server to browse.
+    let mut buttons = row![].spacing(6);
+    let search_button = button(text(fl!("search-open")).size(theme::TEXT_SMALL))
+        .style(theme::pill)
+        .on_press(Message::SearchPressed);
+    buttons = buttons.push(search_button);
+    let clips_button = button(text(state.clips.button_label()).size(theme::TEXT_SMALL))
+        .style(theme::pill)
+        .on_press(Message::Clips(clipboard_panel::Message::Toggled));
+    buttons = buttons.push(clips_button);
+    if live.files.is_none() && live.connection.is_some() {
+        let browse = button(text(fl!("files-browse")).size(theme::TEXT_SMALL))
+            .style(theme::pill)
+            .on_press(Message::BrowseFilesPressed);
+        buttons = buttons.push(browse);
+    }
+    // Over the terminal only, so the buttons above it stay in reach.
+    let terminal = clipboard_panel::over(terminal, &state.clips, Message::Clips);
+    let toolbar = container(buttons).align_right(Length::Fill);
+    column![toolbar, terminal].spacing(6).into()
+}
+
+fn files_box(files: Element<'_, files_pane::Message>, width: Length) -> Container<'_, Message> {
+    container(files.map(Message::Files))
+        .width(width)
+        .height(Length::Fill)
+        .padding(theme::GAP)
+        .style(theme::chip)
 }
 
 /// Asks before a long or multi-line paste goes to the shell. It covers the terminal.

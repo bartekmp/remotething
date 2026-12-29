@@ -248,12 +248,14 @@ pub fn view<'a, Message: 'a>(
     cache: &'a Cache,
     on_event: fn(Event) -> Message,
     palette: Option<Palette>,
+    keeps_size: bool,
 ) -> Element<'a, Message> {
     let program = Program {
         screen,
         cache,
         on_event,
         palette,
+        keeps_size,
         metrics: Metrics::new(look().font_size).with_font(look().font),
     };
     let canvas = canvas::Canvas::new(program)
@@ -279,6 +281,9 @@ struct Program<'a, Message> {
     on_event: fn(Event) -> Message,
     /// The colours of this terminal alone; `None` follows the app's.
     palette: Option<Palette>,
+    /// While a pane beside it is resized, the terminal keeps its size, so the programs in it
+    /// redraw once at the end.
+    keeps_size: bool,
     metrics: Metrics,
 }
 
@@ -517,6 +522,9 @@ impl<Message> canvas::Program<Message> for Program<'_, Message> {
             return Some(Action::request_redraw());
         }
 
+        if self.keeps_size {
+            return None;
+        }
         let fits = size_for(bounds.size(), self.metrics);
         let has = (self.screen.columns(), self.screen.lines());
         if has == (usize::from(fits.columns), usize::from(fits.lines)) {

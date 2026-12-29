@@ -3,15 +3,14 @@
 use std::time::SystemTime;
 
 use iced::keyboard::key::Code;
-use iced::widget::{button, column, container, opaque, row, scrollable, space, stack, text};
+use iced::widget::{button, column, container, responsive, row, scrollable, space, stack, text};
 use iced::{Element, Length};
 use remotething_secrets::{Clip, ClipHistory};
 
 use crate::i18n::fl;
 use crate::icons;
+use crate::side_pane::{self, Edge, Pane};
 use crate::theme;
-
-const WIDTH: f32 = 320.0;
 
 /// The most of a revealed text that is drawn; copy and paste always take all of it.
 const PREVIEW_CHARACTERS: usize = 500;
@@ -28,6 +27,8 @@ pub(crate) fn paste_keys() -> crate::send_keys::Combo {
 #[derive(Default)]
 pub struct State {
     pub(crate) open: bool,
+    /// Whether the left edge is being dragged.
+    pub(crate) resizing: bool,
     /// The one entry shown in the clear.
     revealed: Option<u64>,
     pub(crate) history: ClipHistory,
@@ -42,6 +43,8 @@ pub enum Message {
     CopyPressed(u64),
     PastePressed(u64),
     ClearPressed,
+    /// The left edge of the panel is dragged.
+    Edge(Edge),
 }
 
 /// What the connection has to do with an entry's text.
@@ -73,6 +76,7 @@ pub(crate) fn update(state: &mut State, message: Message) -> Option<Event> {
     match message {
         Message::Toggled => {
             state.open = !state.open;
+            state.resizing = false;
             state.revealed = None;
         }
         Message::RevealPressed(id) => {
@@ -82,6 +86,7 @@ pub(crate) fn update(state: &mut State, message: Message) -> Option<Event> {
             state.history.clear();
             state.revealed = None;
         }
+        Message::Edge(edge) => side_pane::update(Pane::Clipboard, &mut state.resizing, edge),
         Message::CopyPressed(id) => return text_of(state, id).map(Event::Copy),
         Message::PastePressed(id) => return text_of(state, id).map(Event::Paste),
     }
@@ -89,7 +94,7 @@ pub(crate) fn update(state: &mut State, message: Message) -> Option<Event> {
 }
 
 /// `body` with the panel over its right side, while the panel is open.
-pub(crate) fn over<'a, M: 'a>(
+pub(crate) fn over<'a, M: Clone + 'a>(
     body: Element<'a, M>,
     state: &'a State,
     wrap: fn(Message) -> M,
@@ -97,13 +102,17 @@ pub(crate) fn over<'a, M: 'a>(
     if !state.open {
         return body;
     }
-    let side = container(opaque(panel(state).map(wrap)))
-        .align_right(Length::Fill)
-        .height(Length::Fill);
+    let side = responsive(move |area| {
+        let width = side_pane::width_in(Pane::Clipboard, area.width);
+        let panel = panel(state, width).map(wrap);
+        side_pane::layer(panel, area.width, state.resizing, move |edge| {
+            wrap(Message::Edge(edge))
+        })
+    });
     stack![body, side].into()
 }
 
-fn panel(state: &State) -> Element<'_, Message> {
+fn panel(state: &State, width: f32) -> Element<'_, Message> {
     let header = row![
         text(fl!("clips-title")),
         space().width(Length::Fill),
@@ -129,7 +138,7 @@ fn panel(state: &State) -> Element<'_, Message> {
     };
 
     container(column![header, list].spacing(theme::GAP))
-        .width(Length::Fixed(WIDTH))
+        .width(Length::Fixed(width))
         .height(Length::Fill)
         .padding(theme::PANEL_PADDING)
         .style(theme::floating)
