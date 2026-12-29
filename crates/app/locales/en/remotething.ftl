@@ -84,19 +84,21 @@ error-settings-save = The settings could not be saved:
 
 vault-title-create = Protect your passwords
 vault-title-open = Unlock your passwords
-vault-explain-create = No system keyring was found. Choose a master password and Remotething will keep your passwords in an encrypted file instead.
-vault-explain-open = Enter your master password to unlock the encrypted passwords file.
+vault-explain-create = The system keyring does not answer. Passwords you saved in it are not lost: Remotething keeps looking and uses it as soon as it is there. Without a keyring, choose a master password to keep your passwords in an encrypted file instead.
+vault-explain-open = The system keyring does not answer. Remotething keeps looking and uses it as soon as it is there. If your passwords are in the encrypted file, enter your master password to unlock it.
 vault-reason = Keyring problem: { $reason }
 vault-password = Master password
 vault-confirm = Repeat the master password
 vault-create = Create
 vault-open = Unlock
 vault-skip = Not now
+vault-continue = Continue
 vault-working = Working…
 vault-error-empty = The master password cannot be empty.
 vault-error-mismatch = The two passwords are not the same.
 vault-error-wrong = Wrong master password, or the file was altered.
-vault-skipped = Passwords are kept only until you quit.
+vault-skipped = Passwords are kept only until you quit, unless the system keyring turns up.
+keyring-found = The system keyring is there now, so your saved passwords are available.
 
 properties-icon = Icon
 tree-title = Connections

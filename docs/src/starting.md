@@ -111,11 +111,11 @@ The keyring is Secret Service on Linux (GNOME Keyring, KWallet) and Credential M
 
 ### Without a keyring
 
-If no keyring is found at start-up, the app asks for a master password instead:
+If no keyring is found at start-up, the app asks for a master password instead. It keeps looking in the background: when the keyring turns up, the question closes and your saved passwords are used. This stops once you unlock the encrypted file:
 
 - The first time, choose a master password and repeat it. Your passwords are then kept in `secrets.toml`, an encrypted file beside the connections file.
 - On later starts, enter the master password to unlock that file.
-- **Not now** skips this; passwords you save are then kept only until you quit.
+- **Not now** skips this; passwords you save are then kept until you quit, or moved to the keyring if it turns up.
 
 The master password is never stored. If you forget it, the file cannot be opened; delete `secrets.toml` and enter your passwords again.
 

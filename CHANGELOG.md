@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.8.0 - 2026-12-29
+
+- Saved passwords: a system keyring that is slow or starts after the app is now found and used by itself. Before, the app asked for a master password and your saved passwords seemed gone until a restart.
+
 ## 1.7.0 - 2026-12-29
 
 - Files and copied texts: drag the left edge of the pane to resize it, up to half of the tab. The width is remembered, and a wide enough file pane offers the details again.

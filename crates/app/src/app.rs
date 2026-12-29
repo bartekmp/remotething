@@ -81,6 +81,10 @@ pub struct State {
     pub(crate) preferences: Preferences,
     /// The master-password prompt, while the encrypted passwords file is locked.
     pub(crate) vault: Option<vault::State>,
+    /// The search for a keyring that was not there at the start; dropping it ends the search.
+    pub(crate) keyring_search: Option<iced::task::Handle>,
+    /// The credentials whose secret was deleted during that search; the keyring may have it.
+    pub(crate) deleted_secrets: std::collections::HashSet<String>,
     /// Whether the desktop is light or dark, for the "follow the system" theme.
     pub(crate) system_mode: Mode,
     /// The context menu of the tree, while it is open.
@@ -163,6 +167,9 @@ pub enum Message {
     Vault(vault::Message),
     /// Creating or unlocking the passwords file finished.
     VaultOpened(Result<Unlocked, String>),
+    /// The system keyring turned up after the start.
+    KeyringFound(Unlocked),
+    KeyringNoticeExpired,
     /// The desktop switched between light and dark.
     SystemModeChanged(Mode),
     /// The collapse or expand button of the connection tree.
@@ -287,6 +294,8 @@ impl State {
             recent,
             preferences: Preferences::default(),
             vault: None,
+            keyring_search: None,
+            deleted_secrets: std::collections::HashSet::new(),
             system_mode: Mode::None,
             menu: None,
             settings_page: settings::Tab::default(),
@@ -686,6 +695,8 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         }
         Message::SettingsPressed => state.open_settings(Centre::Settings),
         Message::PropertiesClosed => state.close_properties(),
+        Message::KeyringFound(keyring) => return state.on_keyring_found(keyring),
+        Message::KeyringNoticeExpired => state.end_keyring_notice(),
         Message::VaultOpened(result) => panel_actions::on_vault_opened(state, result),
         Message::UpdateChecked(answer) => {
             state.update_check = crate::update_check::finished(answer)
