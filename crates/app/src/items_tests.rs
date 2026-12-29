@@ -269,12 +269,12 @@ fn the_close_button_and_escape_close_the_panel() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state(&directory);
 
-    state.add_connection(None);
+    let _ = state.add_connection(None);
     assert!(state.properties_open);
     send(&mut state, Message::PropertiesClosed);
     assert!(!state.properties_open);
 
-    state.add_folder(None);
+    let _ = state.add_folder(None);
     send(&mut state, escape());
     assert!(!state.properties_open);
 }
@@ -428,8 +428,8 @@ fn a_second_running_copy_does_not_undo_the_changes_of_the_first() {
         None,
     );
 
-    first.add_folder(None);
-    second.add_connection(None);
+    let _ = first.add_folder(None);
+    let _ = second.add_connection(None);
 
     assert_eq!(on_disk(&second).folders.len(), 3);
     assert_eq!(on_disk(&second).connections.len(), 2);
@@ -447,12 +447,12 @@ fn a_change_that_does_not_fit_another_copy_is_refused_and_can_be_repeated() {
         None,
     );
 
-    first.add_connection(None);
-    second.add_connection(None);
+    let _ = first.add_connection(None);
+    let _ = second.add_connection(None);
     assert!(second.error.is_some());
     assert_eq!(second.store, first.store);
 
-    second.add_connection(None);
+    let _ = second.add_connection(None);
     assert_eq!(second.error, None);
     assert_eq!(on_disk(&second).connections.len(), 3);
 }
@@ -477,4 +477,25 @@ fn an_item_deleted_by_another_copy_is_no_longer_selected() {
     assert!(second.commit(renamed));
 
     assert_eq!(second.tree.selected(), None);
+}
+
+#[test]
+fn a_new_item_is_ready_for_its_name_and_a_new_connection_has_an_empty_host() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory);
+
+    let task = state.add_folder(None);
+    assert_eq!(task.units(), 2, "the name gets the cursor and is selected");
+
+    let task = state.add_connection(None);
+    assert_eq!(task.units(), 2);
+    assert_eq!(state.draft.as_ref().unwrap().host, "");
+
+    // Without a host it is not saved, and the panel stays open to fill it in.
+    send(
+        &mut state,
+        Message::Properties(crate::properties::Message::SavePressed),
+    );
+    assert!(state.properties_open);
+    assert_eq!(state.error, Some(fl!("properties-error-host")));
 }

@@ -84,6 +84,8 @@ Right-clicking any tab also offers **Close**.
 
 ## Editing
 
+A new folder or connection opens with the cursor in **Name**: type the name, then press Tab to go to the next field.
+
 Right-click an item and choose **Edit**. Change its fields in the properties panel and press **Save**: the change is written to the connections file and the panel closes. The **X** at the top, or Escape, closes it without saving.
 
 - **Icon** picks the icon shown in the tree. The first one in the grid is the default for that kind of item.
