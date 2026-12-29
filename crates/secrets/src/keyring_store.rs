@@ -1,4 +1,4 @@
-use keyring::Entry;
+use keyring_core::Entry;
 
 use crate::{Error, Result, Secret, SecretStore};
 
@@ -14,10 +14,21 @@ const SERVICE: &str = "remotething";
 pub struct KeyringStore;
 
 impl KeyringStore {
-    /// Connects to the platform keyring, or explains why there is none.
+    /// Connects to the platform keyring, or explains why there is none. After a failure it
+    /// can be tried again: the keyring may start later than the app.
     pub fn open() -> Result<Self> {
-        match Entry::store_status() {
-            Ok(()) => Ok(Self),
+        #[cfg(target_os = "macos")]
+        let store = apple_native_keyring_store::keychain::Store::new();
+        #[cfg(windows)]
+        let store = windows_native_keyring_store::Store::new();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let store = zbus_secret_service_keyring_store::Store::new();
+
+        match store {
+            Ok(store) => {
+                keyring_core::set_default_store(store);
+                Ok(Self)
+            }
             Err(error) => Err(Error::Unavailable(error.to_string())),
         }
     }
@@ -31,8 +42,10 @@ impl SecretStore for KeyringStore {
     fn get(&self, credential_id: &str) -> Result<Option<Secret>> {
         match Self::entry(credential_id)?.get_password() {
             Ok(text) => Ok(Some(Secret::new(text))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(keyring::Error::BadEncoding(_)) => Err(Error::NotText(credential_id.to_string())),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::BadEncoding(_)) => {
+                Err(Error::NotText(credential_id.to_string()))
+            }
             Err(error) => Err(convert(error)),
         }
     }
@@ -45,16 +58,16 @@ impl SecretStore for KeyringStore {
 
     fn delete(&self, credential_id: &str) -> Result<()> {
         match Self::entry(credential_id)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(error) => Err(convert(error)),
         }
     }
 }
 
 /// Keyring errors describe the entry and the platform failure, never the secret.
-fn convert(error: keyring::Error) -> Error {
+fn convert(error: keyring_core::Error) -> Error {
     match error {
-        keyring::Error::NoDefaultStore | keyring::Error::NoStorageAccess(_) => {
+        keyring_core::Error::NoDefaultStore | keyring_core::Error::NoStorageAccess(_) => {
             Error::Unavailable(error.to_string())
         }
         other => Error::Backend(other.to_string()),

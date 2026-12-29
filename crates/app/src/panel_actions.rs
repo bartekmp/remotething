@@ -84,10 +84,15 @@ pub(crate) fn on_vault(state: &mut State, message: vault::Message) -> Task<Messa
 
 /// The prompt's answer: the unlocked store replaces the empty one, or the prompt says why not.
 pub(crate) fn on_vault_opened(state: &mut State, result: Result<Unlocked, String>) {
+    // The keyring turned up while the file was being opened.
+    if state.vault.is_none() {
+        return;
+    }
     match result {
         Ok(unlocked) => {
             state.secrets = unlocked.0;
             state.vault = None;
+            state.keyring_search = None;
             state.error = None;
         }
         Err(reason) => {

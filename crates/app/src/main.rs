@@ -55,6 +55,7 @@ mod input_queue;
 mod items;
 mod jump;
 mod key_file;
+mod keyring;
 mod keys;
 mod keysym;
 mod launcher;
@@ -123,18 +124,12 @@ mod wsl_source;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use remotething_core::Store;
-use remotething_secrets::{KeyringStore, MemoryStore, SecretStore, TimeoutStore, run_with_timeout};
+use remotething_secrets::MemoryStore;
 
 use crate::i18n::fl;
-
-/// Finding the keyring is quick when there is one.
-const KEYRING_OPEN_TIMEOUT: Duration = Duration::from_secs(5);
-/// A single call may wait for the user to type the keyring password.
-const KEYRING_CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The main window: the logo as its icon, and the name desktops match with the launcher entry.
 /// The window opens as big on screen whatever the interface size, so a bigger interface
@@ -186,7 +181,7 @@ fn main() -> Result<()> {
     i18n::set_language_override(preferences.language.clone());
 
     picture::detect_gpu();
-    let keyring = open_keyring();
+    let keyring = keyring::open();
     let vault_file = vault::path_beside(&path);
 
     let interface_scale = preferences.interface_scale;
@@ -231,9 +226,20 @@ fn main() -> Result<()> {
         } else {
             iced::Task::none()
         };
+        let mut state = state;
+        let look_for_keyring = match &keyring {
+            Ok(_) => iced::Task::none(),
+            Err(_) => state.look_for_keyring(),
+        };
         (
             state,
-            iced::Task::batch([open_main.discard(), ask_mode, ask_scale, maximize]),
+            iced::Task::batch([
+                open_main.discard(),
+                ask_mode,
+                ask_scale,
+                maximize,
+                look_for_keyring,
+            ]),
         )
     };
     iced::daemon(boot, app::update, window::view)
@@ -265,17 +271,6 @@ fn load_preferences(connections_file: &Path) -> (preferences::Preferences, Optio
             let problem = format!("{} {reason}", fl!("error-settings-load"));
             (preferences::Preferences::default(), Some(problem))
         }
-    }
-}
-
-/// The system keyring, or the reason there is none.
-fn open_keyring() -> Result<Arc<dyn SecretStore>, String> {
-    match run_with_timeout(KEYRING_OPEN_TIMEOUT, KeyringStore::open) {
-        Ok(keyring) => {
-            let store = TimeoutStore::new(Arc::new(keyring), KEYRING_CALL_TIMEOUT);
-            Ok(Arc::new(store))
-        }
-        Err(error) => Err(error.to_string()),
     }
 }
 

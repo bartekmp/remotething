@@ -2,7 +2,7 @@
 
 ## The app asks for a master password at start
 
-No system keyring was found, so passwords go in an encrypted file instead. See [Without a keyring](starting.md#without-a-keyring). Start a keyring (GNOME Keyring or KWallet) to avoid it.
+No system keyring was found, so passwords go in an encrypted file instead. See [Without a keyring](starting.md#without-a-keyring). Start a keyring (GNOME Keyring or KWallet) to avoid it; the app notices it within half a minute. Passwords you saved in the keyring before are not lost, they are only out of reach until it answers.
 
 ## "The host key changed"
 
