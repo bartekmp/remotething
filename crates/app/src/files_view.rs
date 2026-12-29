@@ -156,15 +156,18 @@ fn pane(state: &State, focus: Option<bool>) -> Element<'_, Message> {
         fl!("files-preview"),
         (ready && state.selected_file().is_some()).then_some(Message::PreviewPressed),
     ));
-    toolbar = toolbar.push(pill(
-        icons::LIST,
-        if state.details {
-            fl!("files-details-hide")
-        } else {
-            fl!("files-details-show")
-        },
-        Some(Message::DetailsToggled),
-    ));
+    // Beside a terminal the detail columns would leave no room for the names.
+    if !compact {
+        toolbar = toolbar.push(pill(
+            icons::LIST,
+            if state.details {
+                fl!("files-details-hide")
+            } else {
+                fl!("files-details-show")
+            },
+            Some(Message::DetailsToggled),
+        ));
+    }
     if !state.is_local {
         toolbar = toolbar
             .push(pill(
