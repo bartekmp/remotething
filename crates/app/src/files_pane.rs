@@ -499,7 +499,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             Task::none()
         }
         Message::DetailsToggled => {
-            state.details = !state.details;
+            state.details = !state.details && !state.is_compact();
             Task::none()
         }
         Message::ColumnPressed(column) => {
