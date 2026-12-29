@@ -209,9 +209,9 @@ async fn files_and_folders_are_made_renamed_and_deleted_and_nothing_is_overwritt
     std::fs::write(&local, "x").unwrap();
 
     files.create_folder(&top).await.unwrap();
-    assert!(
-        files.create_folder(&top).await.is_err(),
-        "a taken path is refused"
+    assert_eq!(
+        files.create_folder(&top).await.unwrap_err().to_string(),
+        format!("Cannot create {top}: the name is already taken")
     );
 
     let first = join(&top, "first.txt");
@@ -224,21 +224,47 @@ async fn files_and_folders_are_made_renamed_and_deleted_and_nothing_is_overwritt
         .upload_tracked(&local, &second, false, &mut |_| {})
         .await
         .unwrap();
-    assert!(
-        files.rename(&first, &second).await.is_err(),
-        "renaming onto an existing file must not replace it"
+    // Renaming onto an existing file must not replace it.
+    assert_eq!(
+        files.rename(&first, &second).await.unwrap_err().to_string(),
+        format!("Cannot rename {first}: the new name is already taken")
     );
     let renamed = join(&top, "renamed.txt");
     files.rename(&first, &renamed).await.unwrap();
     assert!(!files.exists(&first).await.unwrap());
     assert!(files.exists(&renamed).await.unwrap());
 
-    assert!(
-        files.remove_folder(&top).await.is_err(),
-        "a folder with files stays"
+    assert_eq!(
+        files.remove_folder(&top).await.unwrap_err().to_string(),
+        format!("Cannot delete {top}: the folder is not empty")
     );
     files.remove_file(&renamed).await.unwrap();
     files.remove_file(&second).await.unwrap();
     files.remove_folder(&top).await.unwrap();
     assert!(!files.exists(&top).await.unwrap());
+}
+
+/// The server runs on this machine for this test: a folder of the test is made read-only.
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "needs an SSH server on this machine; see the top of this file"]
+async fn a_missing_permission_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir().unwrap();
+    let files = connect(directory.path()).await;
+    let locked = directory.path().join("locked");
+    let file = locked.join("a.txt");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(&file, "x").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let path = file.to_string_lossy();
+    let refused = files.remove_file(&path).await;
+
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        format!("Cannot delete {path}: you do not have permission for this")
+    );
 }

@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 
 use crate::entry::{Entry, EntryKind, sort};
 use crate::fs::{OnProgress, RemoteFs};
+use crate::reason::explain;
 use crate::transfer::{Progress, Transferred};
 use crate::{Error, Result};
 
@@ -100,14 +101,14 @@ fn failed(action: &'static str, path: &str, error: impl std::fmt::Display) -> Er
     Error::Remote {
         action,
         path: path.to_string(),
-        reason: error.to_string(),
+        reason: explain(path, &error.to_string()),
     }
 }
 
 fn local(path: &Path, error: std::io::Error) -> Error {
     Error::Local {
         path: path.to_path_buf(),
-        reason: error.to_string(),
+        reason: explain(&path.to_string_lossy(), &error.to_string()),
     }
 }
 
@@ -148,7 +149,7 @@ impl RemoteFs for SmbFs {
                 .client
                 .list_shares()
                 .await
-                .map_err(|error| failed("cannot list", folder, error))?;
+                .map_err(|error| failed("Cannot open", folder, error))?;
             let mut entries: Vec<Entry> = shares
                 .into_iter()
                 .filter(|share| share.share_type & TYPE_MASK == DISK_SHARE)
@@ -163,7 +164,7 @@ impl RemoteFs for SmbFs {
             sort(&mut entries);
             return Ok(entries);
         };
-        let listed = in_share!(self, "cannot list", folder, client, tree, rel =>
+        let listed = in_share!(self, "Cannot open", folder, client, tree, rel =>
             client.list_directory(tree, rel))?;
         let mut entries: Vec<Entry> = listed
             .into_iter()
@@ -198,23 +199,23 @@ impl RemoteFs for SmbFs {
             let listed = self.list("/").await?;
             return Ok(listed.iter().any(|entry| entry.name == share));
         }
-        let found = in_share!(self, "cannot look at", path, client, tree, rel =>
+        let found = in_share!(self, "Cannot check", path, client, tree, rel =>
             async { Ok::<_, smb2::Error>(client.stat(tree, rel).await.map(|_| true)) });
         match found? {
             Ok(exists) => Ok(exists),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(failed("cannot look at", path, error)),
+            Err(error) => Err(failed("Cannot check", path, error)),
         }
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
-        let info = in_share!(self, "cannot look at", path, client, tree, rel =>
+        let info = in_share!(self, "Cannot check", path, client, tree, rel =>
             client.stat(tree, rel))?;
         Ok(info.size)
     }
 
     async fn create_folder(&self, path: &str) -> Result<()> {
-        in_share!(self, "cannot create", path, client, tree, rel =>
+        in_share!(self, "Cannot create", path, client, tree, rel =>
             client.create_directory(tree, rel))
     }
 
@@ -234,38 +235,38 @@ impl RemoteFs for SmbFs {
     async fn rename(&self, from: &str, to: &str) -> Result<()> {
         let (Some((share, from_rel)), Some((target_share, to_rel))) = (split(from), split(to))
         else {
-            return Err(failed("cannot rename", from, "shares cannot be renamed"));
+            return Err(failed("Cannot rename", from, "shares cannot be renamed"));
         };
         if share != target_share {
             return Err(failed(
-                "cannot rename",
+                "Cannot rename",
                 from,
                 "it cannot move to another share",
             ));
         }
         // The server refuses a name that is taken, so nothing is replaced.
-        in_share!(self, "cannot rename", from, client, tree, _unused =>
+        in_share!(self, "Cannot rename", from, client, tree, _unused =>
             client.rename(tree, from_rel, to_rel))
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
-        in_share!(self, "cannot delete", path, client, tree, rel =>
+        in_share!(self, "Cannot delete", path, client, tree, rel =>
             client.delete_file(tree, rel))
     }
 
     async fn remove_folder(&self, path: &str) -> Result<()> {
-        in_share!(self, "cannot delete", path, client, tree, rel =>
+        in_share!(self, "Cannot delete", path, client, tree, rel =>
             client.delete_directory(tree, rel))
     }
 
     async fn read_start(&self, path: &str, limit: u64) -> Result<(Vec<u8>, bool)> {
-        let mut download = in_share!(self, "cannot open", path, client, tree, rel =>
+        let mut download = in_share!(self, "Cannot open", path, client, tree, rel =>
             client.open_file_download(tree, rel))?;
         let mut bytes = Vec::new();
         while (bytes.len() as u64) <= limit {
             match download.next_chunk().await {
                 Some(Ok(chunk)) => bytes.extend(chunk),
-                Some(Err(error)) => return Err(failed("cannot read", path, error)),
+                Some(Err(error)) => return Err(failed("Cannot read", path, error)),
                 None => break,
             }
         }
@@ -311,10 +312,10 @@ impl RemoteFs for SmbFs {
         progress(Progress { done, total });
         if offset == 0 {
             // From the start the stream keeps several reads on the wire.
-            let mut download = in_share!(self, "cannot open", remote_file, client, tree, rel =>
+            let mut download = in_share!(self, "Cannot open", remote_file, client, tree, rel =>
                 client.open_file_download(tree, rel))?;
             while let Some(chunk) = download.next_chunk().await {
-                let chunk = chunk.map_err(|error| failed("cannot download", remote_file, error))?;
+                let chunk = chunk.map_err(|error| failed("Cannot download", remote_file, error))?;
                 target
                     .write_all(&chunk)
                     .await
@@ -324,14 +325,14 @@ impl RemoteFs for SmbFs {
             }
         } else {
             // Carrying on from the middle needs reads at a position.
-            let reader = in_share!(self, "cannot open", remote_file, client, tree, rel =>
+            let reader = in_share!(self, "Cannot open", remote_file, client, tree, rel =>
                 client.open_file_reader(tree, rel))?;
             while done < total {
                 let wanted = (total - done).min(BLOCK as u64);
                 let block = reader
                     .read_at(done, wanted)
                     .await
-                    .map_err(|error| failed("cannot download", remote_file, error))?;
+                    .map_err(|error| failed("Cannot download", remote_file, error))?;
                 if block.is_empty() {
                     break;
                 }
@@ -388,10 +389,10 @@ impl RemoteFs for SmbFs {
         }
 
         let mut writer = if offset > 0 {
-            in_share!(self, "cannot create", remote_file, client, tree, rel =>
+            in_share!(self, "Cannot create", remote_file, client, tree, rel =>
                 client.create_file_writer_at(tree, rel, offset))?
         } else {
-            in_share!(self, "cannot create", remote_file, client, tree, rel =>
+            in_share!(self, "Cannot create", remote_file, client, tree, rel =>
                 client.create_file_writer(tree, rel))?
         };
         let mut done = offset;
@@ -408,7 +409,7 @@ impl RemoteFs for SmbFs {
             writer
                 .write_chunk(&buffer[..read])
                 .await
-                .map_err(|error| failed("cannot upload", remote_file, error))?;
+                .map_err(|error| failed("Cannot upload", remote_file, error))?;
             done += read as u64;
             progress(Progress {
                 done,
@@ -418,7 +419,7 @@ impl RemoteFs for SmbFs {
         writer
             .finish()
             .await
-            .map_err(|error| failed("cannot finish", remote_file, error))?;
+            .map_err(|error| failed("Cannot finish writing", remote_file, error))?;
         Ok(Transferred {
             bytes: done,
             resumed_from: offset,

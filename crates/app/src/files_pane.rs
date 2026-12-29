@@ -22,6 +22,9 @@ use crate::transfer_queue::{Direction, Queue};
 
 pub const WIDTH: f32 = 320.0;
 
+/// How long a problem stays at the bottom: enough to read two lines twice.
+const PROBLEM_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// What is known about the contents of one folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Listing {
@@ -70,6 +73,8 @@ pub struct State {
     pub(crate) pending_replace: Option<(PathBuf, String)>,
     /// The last problem or result, shown at the bottom.
     pub(crate) status: Option<Status>,
+    /// How many problems were shown, so an old timer does not take away a newer one.
+    pub(crate) problem_count: u64,
     /// The local pane shown beside this one, when there is one.
     pub(crate) other: Option<Box<State>>,
     /// Whether this pane is the local disk: it has no upload or download of its own.
@@ -131,6 +136,8 @@ pub enum Message {
     /// The previewed file, fetched: its path and what it turned into.
     Previewed(String, Result<Content, String>),
     PreviewClosed,
+    /// The problem with this number was shown long enough.
+    ProblemExpired(u64),
     /// Where to save the downloaded folder, or `None` when the dialog was cancelled.
     DownloadFolderPicked(Option<PathBuf>),
     /// The files a folder stands for, ready to queue: local file and remote path.
@@ -244,11 +251,23 @@ impl State {
             column_drag: None,
             pending_replace: None,
             status: None,
+            problem_count: 0,
             other: None,
             is_local: false,
             downloaded: false,
             focus_other: false,
         }
+    }
+
+    /// Shows a problem at the bottom of the pane for a while.
+    pub(crate) fn show_problem(&mut self, reason: String) -> Task<Message> {
+        self.status = Some(Status::Failed(reason));
+        self.problem_count += 1;
+        let count = self.problem_count;
+        Task::perform(
+            async { tokio::time::sleep(PROBLEM_SHOWN_FOR).await },
+            move |()| Message::ProblemExpired(count),
+        )
     }
 
     /// Asks the server for a folder's contents, unless that is already under way.
@@ -304,6 +323,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             let root = state.root.clone();
             state.list(&root)
         }
+        // This one stays: without the file service there is nothing else to show.
         Message::Opened(Err(reason)) => {
             state.status = Some(Status::Failed(reason));
             Task::none()
@@ -359,10 +379,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             }
             Task::none()
         }
-        Message::UploadChecked(_, Err(reason)) => {
-            state.status = Some(Status::Failed(reason));
-            Task::none()
-        }
+        Message::UploadChecked(_, Err(reason)) => state.show_problem(reason),
         Message::ReplaceConfirmed => match state.pending_replace.take() {
             Some((local, _)) => start_upload(state, local),
             None => Task::none(),
@@ -403,6 +420,12 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             files_preview::arrived(state, &path, result);
             Task::none()
         }
+        Message::ProblemExpired(count) => {
+            if count == state.problem_count {
+                state.status = None;
+            }
+            Task::none()
+        }
         Message::PreviewClosed => {
             state.preview = None;
             Task::none()
@@ -418,10 +441,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             }
             start_ready(state)
         }
-        Message::Expanded(_, Err(reason)) => {
-            state.status = Some(Status::Failed(reason));
-            Task::none()
-        }
+        Message::Expanded(_, Err(reason)) => state.show_problem(reason),
         Message::DownloadPicked(Some(local)) => start_download(state, local),
         // A cancelled dialog.
         Message::UploadPicked(None)

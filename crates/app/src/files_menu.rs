@@ -7,7 +7,7 @@ use iced::Task;
 use iced::widget::operation;
 use remotething_files::EntryKind;
 
-use crate::files_pane::{self, Message, State, Status};
+use crate::files_pane::{self, Message, State};
 use crate::files_preview;
 use crate::i18n::fl;
 
@@ -212,10 +212,7 @@ pub(crate) fn done(state: &mut State, result: Result<String, String>) -> Task<Me
             state.listings.remove(&folder);
             state.list(&folder)
         }
-        Err(reason) => {
-            state.status = Some(Status::Failed(reason));
-            Task::none()
-        }
+        Err(reason) => state.show_problem(reason),
     }
 }
 

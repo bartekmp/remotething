@@ -8,6 +8,7 @@ mod ftp;
 mod ftp_tls;
 mod local;
 mod nfs;
+mod reason;
 mod scp;
 mod sftp;
 mod smb;
@@ -46,20 +47,20 @@ pub enum Error {
     /// The server refused or failed an operation.
     #[error("{action} {path}: {reason}")]
     Remote {
-        /// What was being done, such as "cannot list".
+        /// What was being done, such as "Cannot open".
         action: &'static str,
         /// The remote path involved.
         path: String,
-        /// What the server said.
+        /// Why it failed, in words for the user.
         reason: String,
     },
 
     /// A local file could not be read or written.
-    #[error("cannot access the local file {path}: {reason}")]
+    #[error("Cannot access the local file {path}: {reason}")]
     Local {
         /// The local file involved.
         path: std::path::PathBuf,
-        /// What the operating system said.
+        /// Why it failed, in words for the user.
         reason: String,
     },
 }

@@ -28,6 +28,7 @@ use tokio::sync::Mutex;
 
 use crate::entry::{Entry, EntryKind, sort};
 use crate::fs::{OnProgress, RemoteFs};
+use crate::reason::explain;
 use crate::transfer::{CHUNK, Progress, Transferred};
 use crate::{Error, Result};
 
@@ -119,12 +120,12 @@ impl NfsFs {
                     .connect_from_privileged_port(false)
                     .mount()
                     .await
-                    .map_err(|error| failed("cannot open", path, error))?;
+                    .map_err(|error| failed("Cannot open", path, error))?;
             mounts.insert(export.to_string(), mount);
         }
         mounts
             .get_mut(export)
-            .ok_or_else(|| failed("cannot open", path, "the export is not mounted"))
+            .ok_or_else(|| failed("Cannot open", path, "the export is not mounted"))
     }
 
     /// The export that holds `path`, and the file handle of `path` in it.
@@ -155,7 +156,7 @@ impl NfsFs {
                 count,
             })
             .await;
-        let ok = unwrap(reply, "cannot read", path)?;
+        let ok = unwrap(reply, "Cannot read", path)?;
         Ok((ok.data.as_ref().to_vec(), ok.eof))
     }
 
@@ -182,9 +183,9 @@ impl NfsFs {
                     data: Opaque::borrowed(data),
                 })
                 .await;
-            let written = unwrap(reply, "cannot upload", path)?.count as usize;
+            let written = unwrap(reply, "Cannot upload", path)?.count as usize;
             if written == 0 {
-                return Err(failed("cannot upload", path, "the server wrote nothing"));
+                return Err(failed("Cannot upload", path, "the server wrote nothing"));
             }
             let written = written.min(data.len());
             offset += written as u64;
@@ -284,14 +285,14 @@ fn failed(action: &'static str, path: &str, error: impl std::fmt::Display) -> Er
     Error::Remote {
         action,
         path: path.to_string(),
-        reason: error.to_string(),
+        reason: explain(path, &error.to_string()),
     }
 }
 
 fn local(path: &Path, error: std::io::Error) -> Error {
     Error::Local {
         path: path.to_path_buf(),
-        reason: error.to_string(),
+        reason: explain(&path.to_string_lossy(), &error.to_string()),
     }
 }
 
@@ -340,14 +341,14 @@ async fn walk(
                 },
             })
             .await
-            .map_err(|error| failed("cannot look at", path, error))?;
+            .map_err(|error| failed("Cannot check", path, error))?;
         match reply {
             Nfs3Result::Ok(ok) => {
                 handle = ok.object;
                 found = attributes(ok.obj_attributes);
             }
             Nfs3Result::Err((nfsstat3::NFS3ERR_NOENT, _)) => return Ok(None),
-            Nfs3Result::Err((status, _)) => return Err(failed("cannot look at", path, status)),
+            Nfs3Result::Err((status, _)) => return Err(failed("Cannot check", path, status)),
         }
     }
     Ok(Some((handle, found)))
@@ -364,7 +365,7 @@ async fn attributes_of(
         return Ok(known);
     }
     let reply = mount.getattr(&GETATTR3args { object: handle }).await;
-    Ok(unwrap(reply, "cannot look at", path)?.obj_attributes)
+    Ok(unwrap(reply, "Cannot check", path)?.obj_attributes)
 }
 
 fn kind_of(kind: ftype3) -> EntryKind {
@@ -397,13 +398,13 @@ impl RemoteFs for NfsFs {
                     })
                     .collect());
             }
-            Place::Nowhere => return Err(failed("cannot list", folder, "no such folder")),
+            Place::Nowhere => return Err(failed("Cannot open", folder, "no such folder")),
             Place::In { export, rest } => (export, rest),
         };
         let mut mounts = self.mounts.lock().await;
         let mount = self.mounted(&mut mounts, export, folder).await?;
         let Some((directory, _)) = walk(mount, &rest, folder).await? else {
-            return Err(failed("cannot list", folder, "no such folder"));
+            return Err(failed("Cannot open", folder, "no such folder"));
         };
 
         let mut entries = Vec::new();
@@ -419,7 +420,7 @@ impl RemoteFs for NfsFs {
                     dircount: 128 * 1024,
                 })
                 .await;
-            let page = unwrap(reply, "cannot list", folder)?;
+            let page = unwrap(reply, "Cannot open", folder)?;
             let listed = page.reply.entries.into_inner();
             if let Some(last) = listed.last() {
                 cookie = last.cookie;
@@ -458,25 +459,25 @@ impl RemoteFs for NfsFs {
         if place == Place::Nowhere {
             return Ok(false);
         }
-        in_export!(self, "cannot look at", path, mount, rest, export => {
+        in_export!(self, "Cannot check", path, mount, rest, export => {
             Ok(walk(mount, rest.as_str(), path).await?.is_some())
         })
     }
 
     async fn size(&self, path: &str) -> Result<u64> {
-        in_export!(self, "cannot look at", path, mount, rest, export => {
+        in_export!(self, "Cannot check", path, mount, rest, export => {
             let Some((handle, known)) = walk(mount, rest.as_str(), path).await? else {
-                return Err(failed("cannot look at", path, "no such file"));
+                return Err(failed("Cannot check", path, "no such file"));
             };
             Ok(attributes_of(mount, handle, known, path).await?.size)
         })
     }
 
     async fn create_folder(&self, path: &str) -> Result<()> {
-        in_export!(self, "cannot create", path, mount, rest, export => {
+        in_export!(self, "Cannot create", path, mount, rest, export => {
             let (above, last) = split_last(rest.as_str());
             let Some((directory, _)) = walk(mount, above, path).await? else {
-                return Err(failed("cannot create", path, "the folder above is missing"));
+                return Err(failed("Cannot create", path, "the folder above is missing"));
             };
             let reply = mount
                 .mkdir(&MKDIR3args {
@@ -487,7 +488,7 @@ impl RemoteFs for NfsFs {
                     },
                 })
                 .await;
-            unwrap(reply, "cannot create", path).map(|_| ())
+            unwrap(reply, "Cannot create", path).map(|_| ())
         })
     }
 
@@ -509,7 +510,7 @@ impl RemoteFs for NfsFs {
     async fn rename(&self, from: &str, to: &str) -> Result<()> {
         // The server would replace a file that is in the way, so look first.
         if self.exists(to).await? {
-            return Err(failed("cannot rename", from, "the new name is taken"));
+            return Err(failed("Cannot rename", from, "the new name is taken"));
         }
         let (
             Place::In {
@@ -522,11 +523,11 @@ impl RemoteFs for NfsFs {
             },
         ) = (locate(&self.exports, from), locate(&self.exports, to))
         else {
-            return Err(failed("cannot rename", from, "exports cannot be renamed"));
+            return Err(failed("Cannot rename", from, "exports cannot be renamed"));
         };
         if export != target {
             return Err(failed(
-                "cannot rename",
+                "Cannot rename",
                 from,
                 "it cannot move to another export",
             ));
@@ -536,10 +537,10 @@ impl RemoteFs for NfsFs {
         let (from_above, from_last) = split_last(&from_rest);
         let (to_above, to_last) = split_last(&to_rest);
         let Some((from_directory, _)) = walk(mount, from_above, from).await? else {
-            return Err(failed("cannot rename", from, "no such file or folder"));
+            return Err(failed("Cannot rename", from, "no such file or folder"));
         };
         let Some((to_directory, _)) = walk(mount, to_above, to).await? else {
-            return Err(failed("cannot rename", to, "the folder above is missing"));
+            return Err(failed("Cannot rename", to, "the folder above is missing"));
         };
         let reply = mount
             .rename(&RENAME3args {
@@ -553,37 +554,37 @@ impl RemoteFs for NfsFs {
                 },
             })
             .await;
-        unwrap(reply, "cannot rename", from).map(|_| ())
+        unwrap(reply, "Cannot rename", from).map(|_| ())
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
-        in_export!(self, "cannot delete", path, mount, rest, export => {
+        in_export!(self, "Cannot delete", path, mount, rest, export => {
             let (above, last) = split_last(rest.as_str());
             let Some((directory, _)) = walk(mount, above, path).await? else {
-                return Err(failed("cannot delete", path, "no such file"));
+                return Err(failed("Cannot delete", path, "no such file"));
             };
             let reply = mount
                 .remove(&REMOVE3args { object: diropargs3 { dir: directory, name: name(last) } })
                 .await;
-            unwrap(reply, "cannot delete", path).map(|_| ())
+            unwrap(reply, "Cannot delete", path).map(|_| ())
         })
     }
 
     async fn remove_folder(&self, path: &str) -> Result<()> {
-        in_export!(self, "cannot delete", path, mount, rest, export => {
+        in_export!(self, "Cannot delete", path, mount, rest, export => {
             let (above, last) = split_last(rest.as_str());
             let Some((directory, _)) = walk(mount, above, path).await? else {
-                return Err(failed("cannot delete", path, "no such folder"));
+                return Err(failed("Cannot delete", path, "no such folder"));
             };
             let reply = mount
                 .rmdir(&RMDIR3args { object: diropargs3 { dir: directory, name: name(last) } })
                 .await;
-            unwrap(reply, "cannot delete", path).map(|_| ())
+            unwrap(reply, "Cannot delete", path).map(|_| ())
         })
     }
 
     async fn read_start(&self, path: &str, limit: u64) -> Result<(Vec<u8>, bool)> {
-        let (export, file) = self.open("cannot open", path).await?;
+        let (export, file) = self.open("Cannot open", path).await?;
         let mut bytes = Vec::new();
         while (bytes.len() as u64) <= limit {
             let wanted = (limit + 1 - bytes.len() as u64).min(CHUNK as u64) as u32;
@@ -607,7 +608,7 @@ impl RemoteFs for NfsFs {
         resume: bool,
         progress: OnProgress<'_>,
     ) -> Result<Transferred> {
-        let (export, file) = self.open("cannot open", remote_file).await?;
+        let (export, file) = self.open("Cannot open", remote_file).await?;
         let total = self.size(remote_file).await?;
         let offset = if resume {
             match tokio::fs::metadata(local_file).await {
@@ -690,7 +691,7 @@ impl RemoteFs for NfsFs {
             self.create_folders(&folder).await?;
         }
         let (export, file) = if offset > 0 {
-            self.open("cannot open", remote_file).await?
+            self.open("Cannot open", remote_file).await?
         } else {
             self.create_empty(remote_file).await?
         };
@@ -730,10 +731,10 @@ impl RemoteFs for NfsFs {
 impl NfsFs {
     /// Makes a file with nothing in it, or empties the one that is there.
     async fn create_empty(&self, path: &str) -> Result<(String, nfs_fh3)> {
-        in_export!(self, "cannot create", path, mount, rest, export => {
+        in_export!(self, "Cannot create", path, mount, rest, export => {
             let (above, last) = split_last(rest.as_str());
             let Some((directory, _)) = walk(mount, above, path).await? else {
-                return Err(failed("cannot create", path, "the folder above is missing"));
+                return Err(failed("Cannot create", path, "the folder above is missing"));
             };
             let reply = mount
                 .create(&CREATE3args {
@@ -745,14 +746,14 @@ impl NfsFs {
                     }),
                 })
                 .await;
-            let created = unwrap(reply, "cannot create", path)?;
+            let created = unwrap(reply, "Cannot create", path)?;
             let handle = match created.obj {
                 Nfs3Option::Some(handle) => handle,
                 // The server did not hand the new file over, so ask for it by name.
                 Nfs3Option::None => {
                     let found = walk(mount, rest.as_str(), path).await?;
                     found.map(|(handle, _)| handle).ok_or_else(|| {
-                        failed("cannot create", path, "the new file is not there")
+                        failed("Cannot create", path, "the new file is not there")
                     })?
                 }
             };
