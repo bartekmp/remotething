@@ -216,6 +216,10 @@ pub(crate) fn on_key_pressed(
     text: Option<&str>,
     captured: bool,
 ) -> Task<Message> {
+    // Only in the main window: Enter in another one goes to its terminal, and must not quit.
+    if state.confirming_quit && !state.tabs.detached {
+        return crate::quit::on_key(state, key);
+    }
     if state.shortcuts_open {
         on_shortcuts_key(state, key);
         return Task::none();

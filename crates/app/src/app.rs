@@ -93,6 +93,8 @@ pub struct State {
     pub(crate) terminal_themes: crate::terminal_settings::State,
     /// A folder with content that waits for the user to confirm its removal.
     pub(crate) removal: Option<removal::Question>,
+    /// The app waits for the user to confirm closing it.
+    pub(crate) confirming_quit: bool,
     /// The item that was just made, until it is closed or changed.
     pub(crate) fresh: Option<crate::items::Fresh>,
     /// Where the pointer is, in window coordinates.
@@ -175,6 +177,7 @@ pub enum Message {
     /// A file was dropped on the window.
     FileDropped(std::path::PathBuf),
     Removal(removal::Message),
+    Quit(crate::quit::Message),
     PointerMoved(Point),
     /// The left mouse button went up, anywhere in the window.
     PointerReleased,
@@ -213,6 +216,8 @@ pub enum Message {
     In(iced::window::Id, Box<Message>),
     /// A message of the tabs in a window of their own.
     Detached(iced::window::Id, tabs::Message),
+    /// The user wants to close a window.
+    CloseRequested(iced::window::Id),
     /// A window is gone.
     WindowClosed(iced::window::Id),
     /// The window got the keyboard.
@@ -288,6 +293,7 @@ impl State {
             update_check: crate::update_check::Status::default(),
             terminal_themes,
             removal: None,
+            confirming_quit: false,
             fresh: None,
             pointer: Point::ORIGIN,
             tree_resizing: false,
@@ -611,6 +617,8 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
         Message::Detached(window, message) => {
             return crate::detached::on_tabs_message(state, window, message);
         }
+        Message::CloseRequested(window) => return crate::quit::on_close_requested(state, window),
+        Message::Quit(answer) => return crate::quit::on_answer(state, answer),
         Message::WindowClosed(window) => return crate::detached::on_closed(state, window),
         Message::WindowFocused => {}
         Message::WindowResized(size) => return window_actions::on_resized(state, size),
@@ -761,6 +769,7 @@ pub fn subscription(state: &State) -> Subscription<Message> {
         frames,
         iced::system::theme_changes().map(Message::SystemModeChanged),
         iced::event::listen_with(input::window_event),
+        iced::window::close_requests().map(Message::CloseRequested),
         iced::window::close_events().map(Message::WindowClosed),
         clipboard,
         recording,

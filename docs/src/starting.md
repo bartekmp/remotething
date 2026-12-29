@@ -78,6 +78,7 @@ To keep it, right-click the tab and choose **Save this connection**. It is added
 Right-clicking any tab also offers **Close**.
 
 - Closing a tab with a connected session asks first. Enter closes, Escape keeps it open. Other tabs close at once.
+- Closing the main window while any connection is active, in any window, asks the same way.
 - The recent list holds the last 20 connections and is kept in `state.toml`, beside the connections file.
 - When the tabs do not fit on one line, the bar keeps one line and a **+N** button lists the rest. **Settings** can switch this to wrapping onto up to three lines, which then scroll.
 

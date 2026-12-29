@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-29
+
+- Closing the main window asks first when a connection is still active.
+
 ## 1.4.0 - 2026-12-23
 
 - SSH: **Browse files** opens in the folder the shell is in, also inside tmux, on Linux servers with OpenSSH. Elsewhere it opens in the home folder, as before.

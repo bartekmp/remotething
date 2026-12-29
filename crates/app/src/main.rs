@@ -75,6 +75,7 @@ mod properties;
 mod putty_import;
 mod putty_source;
 mod quality_choice;
+mod quit;
 mod recent;
 mod removal;
 mod rows;
@@ -210,8 +211,11 @@ fn main() -> Result<()> {
         };
         let state = state.with_preferences(preferences.clone());
         // The daemon starts without a window: open the main one.
-        let (main_window, open_main) =
-            iced::window::open(window_settings(interface_scale, placement));
+        let (main_window, open_main) = iced::window::open(iced::window::Settings {
+            // Closing it can ask first: see `quit.rs`.
+            exit_on_close_request: false,
+            ..window_settings(interface_scale, placement)
+        });
         let state = app::State {
             main_window: Some(main_window),
             ..state
