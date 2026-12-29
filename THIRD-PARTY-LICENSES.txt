@@ -5,7 +5,7 @@ Remotething (GPL-3.0-only) is built from the components below. Each is used
 under the licence listed with it. The bundled fonts and icons are listed at
 the end.
 
-* MIT License: 567 crate(s)
+* MIT License: 566 crate(s)
 * Apache License 2.0: 29 crate(s)
 * ISC License: 27 crate(s)
 * Unicode License v3: 19 crate(s)
@@ -5246,7 +5246,6 @@ MIT License
 
 Used by:
 * keyring-core 1.0.1
-* keyring 4.2.0
 * zbus-secret-service-keyring-store 1.0.1
 
 Copyright (c) 2016 keyring Developers
