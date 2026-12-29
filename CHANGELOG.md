@@ -8,25 +8,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 ## 1.9.0 - 2026-12-29
 
 - New folders and connections: the cursor is in the **Name** field with the suggested name selected, so you can type at once and go on with Tab. **Host** starts empty.
-
-## 1.8.0 - 2026-12-29
-
 - Saved passwords: a system keyring that is slow or starts after the app is now found and used by itself. Before, the app asked for a master password and your saved passwords seemed gone until a restart.
-
-## 1.7.0 - 2026-12-29
-
 - Files and copied texts: drag the left edge of the pane to resize it, up to half of the tab. The width is remembered, and a wide enough file pane offers the details again.
-
-## 1.6.1 - 2026-12-29
-
 - Files: the pane beside a terminal no longer offers the details, which left no room for the file names. Zoom the pane to see them.
-
-## 1.6.0 - 2026-12-29
-
 - Files: when something fails, the message says why in plain words, such as "you do not have permission for this" or "the folder is not empty", and it goes away after 10 seconds.
-
-## 1.5.0 - 2026-12-29
-
 - Closing the main window asks first when a connection is still active.
 
 ## 1.4.0 - 2026-12-23
