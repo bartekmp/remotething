@@ -35,6 +35,18 @@ pub struct Preferences {
     /// The widths of the file pane's detail columns, in pixels.
     #[serde(default, skip_serializing_if = "FileColumns::is_default")]
     pub file_columns: FileColumns,
+    /// How wide the file pane beside a terminal is, in pixels. Set by dragging its edge.
+    #[serde(
+        default = "default_pane_width",
+        skip_serializing_if = "is_default_pane_width"
+    )]
+    pub files_width: u16,
+    /// The same for the panel with copied texts.
+    #[serde(
+        default = "default_pane_width",
+        skip_serializing_if = "is_default_pane_width"
+    )]
+    pub clipboard_width: u16,
     /// How terminals look.
     #[serde(default, skip_serializing_if = "TerminalLook::is_default")]
     pub terminal: TerminalLook,
@@ -78,6 +90,8 @@ impl Default for Preferences {
             interface_scale: normal_scale(),
             tree_width: default_tree_width(),
             file_columns: FileColumns::default(),
+            files_width: default_pane_width(),
+            clipboard_width: default_pane_width(),
             terminal: TerminalLook::default(),
             features: Features::default(),
             folders: Folders::default(),
@@ -153,6 +167,14 @@ fn default_tree_width() -> u16 {
 
 fn is_default_tree_width(width: &u16) -> bool {
     *width == default_tree_width()
+}
+
+fn default_pane_width() -> u16 {
+    320
+}
+
+fn is_default_pane_width(width: &u16) -> bool {
+    *width == default_pane_width()
 }
 
 fn normal_scale() -> u16 {
@@ -421,6 +443,8 @@ mod tests {
                 modified: 140,
                 size: 70,
             },
+            files_width: 450,
+            clipboard_width: 380,
             window: Some(WindowPlacement {
                 width: 1200,
                 height: 800,

@@ -327,6 +327,11 @@ impl State {
             modified: f32::from(columns.modified),
             size: f32::from(columns.size),
         });
+        crate::side_pane::Widths {
+            files: self.preferences.files_width,
+            clipboard: self.preferences.clipboard_width,
+        }
+        .set();
         let unfolded = if self.preferences.tree_collapsed {
             0.0
         } else {
@@ -336,8 +341,14 @@ impl State {
         self
     }
 
-    /// Saves the file pane's column widths once a drag has ended.
-    fn save_dragged_columns(&mut self) {
+    /// Saves the widths of the side panes and the file columns once a drag has ended.
+    fn save_dragged_widths(&mut self) {
+        if crate::side_pane::Widths::take_changed() {
+            let widths = crate::side_pane::Widths::current();
+            self.preferences.files_width = widths.files;
+            self.preferences.clipboard_width = widths.clipboard;
+            self.save_preferences();
+        }
         if !crate::files_columns::Widths::take_changed() {
             return;
         }
@@ -520,7 +531,7 @@ impl State {
 pub fn update(state: &mut State, message: Message) -> Task<Message> {
     let task = handle(state, message);
     state.sync_motion();
-    state.save_dragged_columns();
+    state.save_dragged_widths();
     task
 }
 

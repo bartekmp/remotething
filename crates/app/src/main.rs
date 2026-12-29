@@ -92,6 +92,7 @@ mod setting_choice;
 mod settings;
 mod settings_actions;
 mod shortcuts;
+mod side_pane;
 mod status_bar;
 mod tab_bar;
 mod tabs;

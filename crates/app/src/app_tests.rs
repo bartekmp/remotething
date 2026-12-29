@@ -1022,6 +1022,33 @@ fn a_sign_in_form_in_the_front_tab_is_a_form_where_tab_moves_between_fields() {
 }
 
 #[test]
+fn the_width_of_a_side_pane_is_saved_when_the_mouse_button_goes_up() {
+    use crate::side_pane::Edge;
+    use crate::tabs::{Content, Message as Tabs};
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory, ONE_CONNECTION);
+    let _ = state.open("web-01");
+    let id = state.tabs.tabs[0].id;
+    let edge = |state: &mut State, edge: Edge| {
+        let message = session::Message::Clips(crate::clipboard_panel::Message::Edge(edge));
+        let _ = update(state, Message::Tabs(Tabs::Session(id, message)));
+    };
+
+    edge(&mut state, Edge::Pressed);
+    edge(&mut state, Edge::MovedTo(410));
+    let _ = update(&mut state, Message::PointerReleased);
+    // Without the button held, moving changes nothing.
+    edge(&mut state, Edge::MovedTo(500));
+
+    let Content::Session(session) = &state.tabs.tabs[0].content else {
+        panic!("the tab holds a session");
+    };
+    assert!(!session.clips.resizing);
+    let saved = preferences::load(&preferences::path_beside(&state.path)).unwrap();
+    assert_eq!((saved.files_width, saved.clipboard_width), (320, 410));
+}
+
+#[test]
 fn dragging_the_tree_edge_sets_its_width_within_limits_and_saves_it_on_release() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state(&directory, ONE_CONNECTION);

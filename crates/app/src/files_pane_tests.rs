@@ -457,7 +457,6 @@ fn the_pane_has_a_close_button_unless_it_is_the_whole_tab() {
 #[test]
 fn details_are_shown_at_first_and_the_button_hides_and_shows_them() {
     let mut state = loaded();
-    state.closable = false;
     assert!(state.details);
 
     let _ = update(&mut state, Message::DetailsToggled);
@@ -467,14 +466,13 @@ fn details_are_shown_at_first_and_the_button_hides_and_shows_them() {
 }
 
 #[test]
-fn the_narrow_pane_beside_a_terminal_never_shows_details() {
-    let mut state = loaded();
-    state.details = false;
-    assert!(state.is_compact());
+fn details_need_a_pane_with_room_for_the_names_too() {
+    let mut widths = crate::files_columns::Widths::saved();
 
-    let _ = update(&mut state, Message::DetailsToggled);
-
-    assert!(!state.details);
+    assert!(!widths.fit_in(320.0));
+    assert!(widths.fit_in(520.0));
+    widths.drag(crate::files_columns::Column::Modified, -100.0);
+    assert!(!widths.fit_in(520.0), "a wider column takes room");
 }
 
 #[test]

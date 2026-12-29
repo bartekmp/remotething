@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.7.0 - 2026-12-29
+
+- Files and copied texts: drag the left edge of the pane to resize it, up to half of the tab. The width is remembered, and a wide enough file pane offers the details again.
+
 ## 1.6.1 - 2026-12-29
 
 - Files: the pane beside a terminal no longer offers the details, which left no room for the file names. Zoom the pane to see them.

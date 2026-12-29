@@ -11,6 +11,7 @@ use crate::i18n::fl;
 use crate::launcher;
 use crate::recent::Recent;
 use crate::session::{self, Context};
+use crate::side_pane;
 use crate::vnc_tab;
 
 mod front;
@@ -395,6 +396,22 @@ impl Tab {
             _ => None,
         };
         program.unwrap_or_else(|| self.title.clone())
+    }
+
+    /// Ends the drag of a pane's edge, if there is one.
+    fn release_side_panes(&mut self) {
+        let clips = match &mut self.content {
+            Content::Session(session) => {
+                if let Some(files) = session.files_beside() {
+                    side_pane::release(&mut files.resizing);
+                }
+                &mut session.clips
+            }
+            Content::Desktop(desktop) => &mut desktop.clips,
+            Content::Vnc(vnc) => &mut vnc.clips,
+            _ => return,
+        };
+        side_pane::release(&mut clips.resizing);
     }
 
     /// Whether closing this tab would cut a connection.

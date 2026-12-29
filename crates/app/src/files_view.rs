@@ -22,7 +22,7 @@ const ARROW_WIDTH: f32 = 14.0;
 /// The pane, with the local pane and the copy buttons beside it when that is showing.
 pub fn view(state: &State) -> Element<'_, Message> {
     let Some(other) = &state.other else {
-        return pane(state, None);
+        return pane(state, None, true);
     };
     let copy = |label: String, message: Message, enabled: bool| {
         button(text(label).size(theme::TEXT_SMALL))
@@ -44,17 +44,24 @@ pub fn view(state: &State) -> Element<'_, Message> {
     .spacing(theme::GAP)
     .align_x(Horizontal::Center);
     row![
-        container(pane(state, Some(!state.focus_other))).width(Length::FillPortion(1)),
+        container(pane(state, Some(!state.focus_other), true)).width(Length::FillPortion(1)),
         container(buttons).center_y(Length::Fill),
-        container(pane(other, Some(state.focus_other)).map(files_dual::wrap))
+        container(pane(other, Some(state.focus_other), true).map(files_dual::wrap))
             .width(Length::FillPortion(1)),
     ]
     .spacing(theme::GAP)
     .into()
 }
 
-/// One pane. With two showing, `focus` says whether this one has the keyboard.
-fn pane(state: &State, focus: Option<bool>) -> Element<'_, Message> {
+/// The pane beside a terminal, `width` wide.
+pub fn view_beside(state: &State, width: f32) -> Element<'_, Message> {
+    pane(state, None, state.columns.fit_in(width))
+}
+
+/// One pane. With two showing, `focus` says whether this one has the keyboard. Without
+/// `room_for_details` the detail columns would leave nothing for the names.
+fn pane(state: &State, focus: Option<bool>, room_for_details: bool) -> Element<'_, Message> {
+    let details = state.details && room_for_details;
     let title = if state.is_local {
         fl!("files-title-local")
     } else {
@@ -156,8 +163,7 @@ fn pane(state: &State, focus: Option<bool>) -> Element<'_, Message> {
         fl!("files-preview"),
         (ready && state.selected_file().is_some()).then_some(Message::PreviewPressed),
     ));
-    // Beside a terminal the detail columns would leave no room for the names.
-    if !compact {
+    if room_for_details {
         toolbar = toolbar.push(pill(
             icons::LIST,
             if state.details {
@@ -202,9 +208,11 @@ fn pane(state: &State, focus: Option<bool>) -> Element<'_, Message> {
             text(fl!("files-empty")).style(theme::secondary_text).into()
         }
         Some(Listing::Loaded(_)) => {
-            let rows = scrollable(column(rows.into_iter().map(|row| view_row(state, row))))
-                .id(files_keys::list_id(state));
-            if state.details {
+            let rows = scrollable(column(
+                rows.into_iter().map(|row| view_row(state, row, details)),
+            ))
+            .id(files_keys::list_id(state));
+            if details {
                 column![crate::files_columns::header(&state.columns), rows]
                     .spacing(4)
                     .into()
@@ -234,7 +242,7 @@ fn pane(state: &State, focus: Option<bool>) -> Element<'_, Message> {
     page.push(status).into()
 }
 
-fn view_row(state: &State, tree_row: Row) -> Element<'_, Message> {
+fn view_row(state: &State, tree_row: Row, details: bool) -> Element<'_, Message> {
     let is_selected = state
         .selected
         .as_ref()
@@ -270,7 +278,7 @@ fn view_row(state: &State, tree_row: Row) -> Element<'_, Message> {
     ]
     .spacing(6)
     .align_y(Vertical::Center);
-    if state.details {
+    if details {
         let cell = |content: String, width: f32| {
             text(content)
                 .font(Font::MONOSPACE)
@@ -296,7 +304,7 @@ fn view_row(state: &State, tree_row: Row) -> Element<'_, Message> {
                 .width(Length::Fixed(state.columns.size))
                 .align_x(iced::alignment::Horizontal::Right),
         );
-    } else if state.details {
+    } else if details {
         line = line.push(space::horizontal().width(Length::Fixed(state.columns.size)));
     }
 

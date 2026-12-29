@@ -100,6 +100,14 @@ pub(crate) struct Browser {
 
 /// The sign-in form of the asking stage.
 impl State {
+    /// The file pane beside the terminal, while it is open.
+    pub(crate) fn files_beside(&mut self) -> Option<&mut files_pane::State> {
+        match &mut self.stage {
+            Stage::Connected(live) => live.files.as_mut(),
+            _ => None,
+        }
+    }
+
     /// Whether a shell or a file browser is running, so closing the tab would cut it.
     /// Whether a sign-in form is showing, where Tab moves between the fields.
     pub(crate) fn is_asking(&self) -> bool {

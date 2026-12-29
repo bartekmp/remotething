@@ -12,6 +12,9 @@ use crate::theme;
 
 const MIN_WIDTH: f32 = 40.0;
 const MAX_WIDTH: f32 = 400.0;
+/// What a row needs beside the detail columns: a name that can be read, the arrow, the icon
+/// and the gaps.
+const ROOM_FOR_NAME: f32 = 250.0;
 /// The strip between two columns that is grabbed.
 const HANDLE_WIDTH: f32 = 8.0;
 
@@ -67,6 +70,11 @@ impl Widths {
     /// True once after the widths were changed by dragging, for the settings to be saved.
     pub(crate) fn take_changed() -> bool {
         CHANGED.swap(false, Ordering::Relaxed)
+    }
+
+    /// Whether the columns leave room for the names in a pane this wide.
+    pub(crate) fn fit_in(&self, pane_width: f32) -> bool {
+        self.permissions + self.modified + self.size + ROOM_FOR_NAME <= pane_width
     }
 
     fn of(&mut self, column: Column) -> &mut f32 {
