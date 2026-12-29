@@ -5,6 +5,7 @@ use std::sync::Arc;
 use remotething_secrets::{MemoryStore, Secret, SecretStore};
 
 use crate::app::{Message, State, Unlocked, update};
+use crate::credentials::{Hidden, SecretAction};
 use crate::vault;
 
 const ONE_CREDENTIAL: &str = r#"
@@ -94,4 +95,42 @@ fn an_unlocked_passwords_file_stays_in_use() {
     let _ = update(&mut state, found);
 
     assert_eq!(password(&state).as_deref(), Some("from file"));
+}
+
+#[test]
+fn a_half_typed_master_password_keeps_the_prompt_until_enter() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_without_keyring(&directory);
+    let type_in = |state: &mut State, text: &str| {
+        let typed = vault::Message::PasswordChanged(Hidden(text.to_string()));
+        let _ = update(state, Message::Vault(typed));
+    };
+    type_in(&mut state, "hal");
+
+    let found = Message::KeyringFound(Unlocked(store_with("from keyring")));
+    let _ = update(&mut state, found);
+    assert!(state.vault.is_some(), "the typing still goes to the prompt");
+    assert_eq!(password(&state).as_deref(), Some("from keyring"));
+
+    type_in(&mut state, "half typed");
+    let _ = update(&mut state, Message::Vault(vault::Message::SubmitPressed));
+    assert!(state.vault.is_none());
+    assert_eq!(password(&state).as_deref(), Some("from keyring"));
+    assert!(!directory.path().join("secrets.toml").exists());
+}
+
+#[test]
+fn a_password_deleted_meanwhile_is_deleted_from_the_keyring_too() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state_without_keyring(&directory);
+    let _ = state.secret_task("cred-ops".to_string(), SecretAction::Delete);
+    let _ = state.secret_task("saved-again".to_string(), SecretAction::Delete);
+    let again = SecretAction::Set(Secret::new("new".to_string()));
+    let _ = state.secret_task("saved-again".to_string(), again);
+    assert_eq!(state.deleted_secrets.len(), 1);
+
+    let task = state.on_keyring_found(Unlocked(store_with("from keyring")));
+
+    assert_eq!(task.units(), 2, "the deletion, and the end of the notice");
+    assert!(state.deleted_secrets.is_empty());
 }

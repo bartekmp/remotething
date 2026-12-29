@@ -25,6 +25,8 @@ pub struct State {
     confirmation: String,
     error: Option<String>,
     working: bool,
+    /// The keyring turned up while the master password was being typed.
+    keyring_found: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +41,8 @@ pub enum Message {
 pub enum Event {
     Open(Request),
     Skip,
+    /// The keyring is used, and the prompt was only waiting for the typing to end.
+    Close,
 }
 
 /// Everything needed to create or unlock the file, off the UI thread.
@@ -63,7 +67,22 @@ impl State {
             confirmation: String::new(),
             error: None,
             working: false,
+            keyring_found: false,
         }
+    }
+
+    /// Whether the passwords file is still wanted: not once the keyring turned up.
+    pub fn needs_file(&self) -> bool {
+        !self.keyring_found
+    }
+
+    /// The keyring is there, so the prompt is not needed any more. Returns whether it can
+    /// close now. While something is typed it stays: the rest of the master password must not
+    /// end up in whatever is behind the prompt.
+    pub fn keyring_found(&mut self) -> bool {
+        self.keyring_found = true;
+        self.error = None;
+        self.password.is_empty() && self.confirmation.is_empty()
     }
 
     /// Shows why creating or unlocking failed and lets the user try again.
@@ -74,6 +93,9 @@ impl State {
 
     /// Checks the typed passwords; on success empties the fields and hands them over.
     fn submit(&mut self) -> Option<Event> {
+        if self.keyring_found {
+            return Some(Event::Close);
+        }
         if self.working {
             return None;
         }
@@ -163,6 +185,13 @@ pub fn view(state: &State) -> Element<'_, Message> {
     }
     if let Some(error) = &state.error {
         form = form.push(text(error.as_str()).style(text::danger));
+    }
+
+    if state.keyring_found {
+        let go_on = button(text(fl!("vault-continue")))
+            .style(theme::primary)
+            .on_press(Message::SubmitPressed);
+        return form.push(text(fl!("keyring-found"))).push(go_on).into();
     }
 
     let submit = if state.working {

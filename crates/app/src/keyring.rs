@@ -9,6 +9,7 @@ use remotething_secrets::{KeyringStore, SecretStore, TimeoutStore, run_with_time
 use crate::app::{Message, State, Unlocked};
 use crate::credentials::SecretAction;
 use crate::i18n::fl;
+use crate::vault;
 
 /// How long the window waits for the keyring before it opens without one.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -67,22 +68,34 @@ impl State {
             return Task::none();
         }
         let temporary = std::mem::replace(&mut self.secrets, keyring.0);
-        self.vault = None;
+        if self.vault.as_mut().is_some_and(vault::State::keyring_found) {
+            self.vault = None;
+        }
         if self.error == Some(fl!("vault-skipped")) {
             self.error = None;
         }
         self.notice = Some(fl!("keyring-found"));
 
-        // What was saved "until you quit" moves along.
-        let moves = self.store.credentials.iter().filter_map(|credential| {
-            let secret = temporary.get(&credential.id).ok().flatten()?;
-            Some(self.secret_task(credential.id.clone(), SecretAction::Set(secret)))
-        });
+        // What was saved "until you quit" moves along, and what was deleted goes there too.
+        let mut changes = Vec::new();
+        for credential in &self.store.credentials {
+            if let Ok(Some(secret)) = temporary.get(&credential.id) {
+                changes.push((credential.id.clone(), SecretAction::Set(secret)));
+            }
+        }
+        for id in std::mem::take(&mut self.deleted_secrets) {
+            changes.push((id, SecretAction::Delete));
+        }
+        let mut tasks = Vec::new();
+        for (id, action) in changes {
+            tasks.push(self.secret_task(id, action));
+        }
         let notice_ends =
             Task::perform(async { tokio::time::sleep(NOTICE_SHOWN_FOR).await }, |()| {
                 Message::KeyringNoticeExpired
             });
-        Task::batch(moves.chain([notice_ends]).collect::<Vec<_>>())
+        tasks.push(notice_ends);
+        Task::batch(tasks)
     }
 
     pub(crate) fn end_keyring_notice(&mut self) {

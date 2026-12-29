@@ -83,6 +83,8 @@ pub struct State {
     pub(crate) vault: Option<vault::State>,
     /// The search for a keyring that was not there at the start; dropping it ends the search.
     pub(crate) keyring_search: Option<iced::task::Handle>,
+    /// The credentials whose secret was deleted during that search; the keyring may have it.
+    pub(crate) deleted_secrets: std::collections::HashSet<String>,
     /// Whether the desktop is light or dark, for the "follow the system" theme.
     pub(crate) system_mode: Mode,
     /// The context menu of the tree, while it is open.
@@ -293,6 +295,7 @@ impl State {
             preferences: Preferences::default(),
             vault: None,
             keyring_search: None,
+            deleted_secrets: std::collections::HashSet::new(),
             system_mode: Mode::None,
             menu: None,
             settings_page: settings::Tab::default(),

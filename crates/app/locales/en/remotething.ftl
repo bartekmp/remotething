@@ -92,6 +92,7 @@ vault-confirm = Repeat the master password
 vault-create = Create
 vault-open = Unlock
 vault-skip = Not now
+vault-continue = Continue
 vault-working = Working…
 vault-error-empty = The master password cannot be empty.
 vault-error-mismatch = The two passwords are not the same.

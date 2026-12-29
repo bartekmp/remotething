@@ -73,6 +73,7 @@ pub(crate) fn on_vault(state: &mut State, message: vault::Message) -> Task<Messa
                 Message::VaultOpened,
             );
         }
+        Some(vault::Event::Close) => state.vault = None,
         Some(vault::Event::Skip) => {
             state.vault = None;
             state.error = Some(fl!("vault-skipped"));
@@ -85,7 +86,7 @@ pub(crate) fn on_vault(state: &mut State, message: vault::Message) -> Task<Messa
 /// The prompt's answer: the unlocked store replaces the empty one, or the prompt says why not.
 pub(crate) fn on_vault_opened(state: &mut State, result: Result<Unlocked, String>) {
     // The keyring turned up while the file was being opened.
-    if state.vault.is_none() {
+    if !state.vault.as_ref().is_some_and(vault::State::needs_file) {
         return;
     }
     match result {

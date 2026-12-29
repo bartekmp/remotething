@@ -94,9 +94,20 @@ impl State {
     }
 
     /// Runs the secret store call off the UI thread; it can wait on an unlock prompt.
-    pub(crate) fn secret_task(&self, credential_id: String, action: SecretAction) -> Task<Message> {
+    pub(crate) fn secret_task(
+        &mut self,
+        credential_id: String,
+        action: SecretAction,
+    ) -> Task<Message> {
         if matches!(action, SecretAction::Keep) {
             return Task::none();
+        }
+        if self.keyring_search.is_some() {
+            if matches!(action, SecretAction::Delete) {
+                self.deleted_secrets.insert(credential_id.clone());
+            } else {
+                self.deleted_secrets.remove(&credential_id);
+            }
         }
         let secrets = Arc::clone(&self.secrets);
         Task::perform(
