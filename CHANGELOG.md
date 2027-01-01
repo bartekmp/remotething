@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.12.0 - 2027-01-01
+
+- Files: downloading a folder asks before it replaces files that are already there. A download that fails or is cancelled no longer leaves half a file, or harms the one it was to replace.
+
 ## 1.11.0 - 2027-01-01
 
 - Files: select several files and folders with Ctrl-click, Shift-click or Shift and the arrow keys, then download or delete them together.
