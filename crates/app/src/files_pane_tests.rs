@@ -379,8 +379,7 @@ fn the_pane_reads_the_folders_again_once_the_last_upload_is_over() {
 
     let _ = update(&mut state, Message::TransferEnded(second, Ok(done())));
     assert!(!state.uploaded);
-    // Everything was forgotten for the new read (no service in a test to ask again).
-    assert!(state.listings.is_empty());
+    assert!(state.listings.contains_key("/home/ops"), "shown until then");
 }
 
 fn previewing(path: &str) -> State {

@@ -257,8 +257,7 @@ pub(crate) fn deleted(
 ) -> Task<Message> {
     let mut tasks = Vec::new();
     for folder in folders {
-        state.listings.remove(&folder);
-        tasks.push(state.list(&folder));
+        tasks.push(state.list_again(&folder));
     }
     match problem {
         Some(reason) => tasks.push(state.show_problem(reason)),
@@ -286,8 +285,7 @@ pub(crate) fn done(state: &mut State, result: Result<String, String>) -> Task<Me
     match result {
         Ok(folder) => {
             state.clear_selection();
-            state.listings.remove(&folder);
-            state.list(&folder)
+            state.list_again(&folder)
         }
         Err(reason) => state.show_problem(reason),
     }

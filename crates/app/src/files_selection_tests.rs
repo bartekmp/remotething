@@ -277,3 +277,42 @@ fn what_is_inside_a_selected_folder_comes_with_it() {
     assert_eq!(paths, ["/srv/logs", "/srv/one.txt"]);
     assert!(!is_inside("/srv/logs2", "/srv/logs"));
 }
+
+#[tokio::test]
+async fn a_refresh_keeps_showing_the_list_the_selection_and_the_open_folders() {
+    let mut state = pane();
+    state.files = Some(Arc::new(LocalFs));
+    click(&mut state, "/srv/logs/b.log", Modifiers::empty());
+    let before = state.rows();
+
+    let (reading, _) = update(&mut state, Message::RefreshPressed);
+
+    assert_eq!(reading.units(), 2, "the root and the open folder");
+    assert_eq!(state.rows(), before, "nothing goes away while it is read");
+    assert_eq!(selected(&state), ["/srv/logs/b.log"]);
+}
+
+#[test]
+fn a_folder_that_is_gone_takes_what_was_picked_and_open_in_it_along() {
+    let mut state = pane();
+    click(&mut state, "/srv/logs/b.log", Modifiers::empty());
+
+    let left = vec![entry("one.txt", EntryKind::File)];
+    let _ = update(&mut state, Message::Listed("/srv".to_string(), Ok(left)));
+
+    assert!(state.selected.is_empty());
+    assert!(state.expanded.is_empty());
+    assert!(!state.listings.contains_key("/srv/logs"));
+}
+
+#[test]
+fn the_entry_that_leads_to_a_path_is_found() {
+    assert_eq!(child_on_the_way("/", "/srv/logs/a"), Some("/srv"));
+    assert_eq!(child_on_the_way("/srv", "/srv/logs/a"), Some("/srv/logs"));
+    assert_eq!(
+        child_on_the_way("/srv", "/srv/one.txt"),
+        Some("/srv/one.txt")
+    );
+    assert_eq!(child_on_the_way("/srv", "/srv"), None);
+    assert_eq!(child_on_the_way("/srv", "/srv2/a"), None);
+}

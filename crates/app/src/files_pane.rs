@@ -303,16 +303,29 @@ impl State {
             return Task::none();
         }
         self.listings.insert(folder.to_string(), Listing::Loading);
-        let files = Arc::clone(files);
-        let folder = folder.to_string();
-        Task::perform(
-            async move {
-                let listed = files.list(&folder).await;
-                (folder, listed.map_err(|error| error.to_string()))
-            },
-            |(folder, listed)| Message::Listed(folder, listed),
-        )
+        read_folder(files, folder)
     }
+
+    /// Asks for a folder's contents again. What is known of it stays on the screen until the
+    /// answer comes, so the list does not jump.
+    pub(crate) fn list_again(&mut self, folder: &str) -> Task<Message> {
+        match (&self.files, self.listings.get(folder)) {
+            (Some(files), Some(Listing::Loaded(_))) => read_folder(files, folder),
+            _ => self.list(folder),
+        }
+    }
+}
+
+fn read_folder(files: &Arc<dyn RemoteFs>, folder: &str) -> Task<Message> {
+    let files = Arc::clone(files);
+    let folder = folder.to_string();
+    Task::perform(
+        async move {
+            let listed = files.list(&folder).await;
+            (folder, listed.map_err(|error| error.to_string()))
+        },
+        |(folder, listed)| Message::Listed(folder, listed),
+    )
 }
 
 /// The wanted folder when it can be listed, or else the home folder. The file service may see
