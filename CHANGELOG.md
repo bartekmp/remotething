@@ -7,20 +7,12 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## 1.12.1 - 2027-01-01
 
-- Files: **Refresh** keeps your place in the list, and so does the list after a delete, rename or upload.
-
-## 1.12.0 - 2027-01-01
-
-- Files: downloading a folder asks before it replaces files that are already there. A download that fails or is cancelled no longer leaves half a file, or harms the one it was to replace.
-
-## 1.11.0 - 2027-01-01
-
-- Files: select several files and folders with Ctrl-click, Shift-click or Shift and the arrow keys, then download or delete them together.
-
-## 1.10.0 - 2027-01-01
-
 - The app starts with a **New tab** instead of an empty space, and shows one again when the last tab closes. Opening something from the tree replaces it.
 - New button above the tree: **Start a new local terminal**.
+- Files: select several files and folders with Ctrl-click or Shift-click, then download or delete them together. When the files fill the whole tab, Shift with the arrow keys works too.
+- Files: downloading a folder asks before it replaces files that are already there. A download that fails or is cancelled no longer leaves half a file, or harms the one it was to replace.
+- Files: **Refresh** keeps your place in the list, and so does the list after a delete, rename or upload.
+- Security: updated the D-Bus library, which the system keyring is reached through, for three advisories.
 
 ## 1.9.0 - 2026-12-29
 

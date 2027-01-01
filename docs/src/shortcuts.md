@@ -30,6 +30,8 @@
 
 ## In a file browser
 
+The keys work when the files fill the whole tab. Beside a terminal they go to the shell.
+
 | Keys | What it does |
 | --- | --- |
 | Arrow keys, **Enter** | Move, open and fold folders |
