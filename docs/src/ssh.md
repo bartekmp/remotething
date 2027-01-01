@@ -179,7 +179,8 @@ A connected session has a **Browse files** button above the terminal. It opens a
 
 - Beside a terminal, the pane starts in the folder the shell is in, also inside `tmux`. It does not follow a later `cd`; close and open the pane for that. This needs Linux with OpenSSH on the server. Otherwise, and in an SFTP tab, it starts in your home folder. After `sudo -i` or a second `ssh` it is the folder of the first shell. Folders come first, then files, by name.
 - An upload that would replace a file of the same name asks first: **Replace** or **Cancel**. A download's file dialog asks the same itself.
-- **Delete** asks first and cannot be undone. A folder can only be deleted when it is empty; otherwise the pane says why it could not. Such a message goes away after 10 seconds. **Rename** never replaces an existing file: if the new name is taken, the server refuses and the reason is shown. Names may not be empty, `.` or `..`, or contain `/`.
+- **Several at once**: Ctrl-click adds a file or folder to the selection or takes it out, Shift-click selects everything up to it, and so does Shift with the arrow keys. **Download** and **Delete** then work on all of them. Selected files that are already in the chosen folder are skipped, and the pane says which; a folder is merged into one of the same name, replacing the files in it.
+- **Delete** asks first and cannot be undone. A folder can only be deleted when it is empty, or when everything in it is selected too; otherwise the pane says why it could not. Such a message goes away after 10 seconds. **Rename** never replaces an existing file: if the new name is taken, the server refuses and the reason is shown. Names may not be empty, `.` or `..`, or contain `/`.
 - A preview shows text (the first 256 kB, as UTF-8) or a picture (PNG, JPEG, GIF or BMP up to 8 MB). The file is read into memory and never written to disk. Anything else says so and suggests a download.
 - A folder is sent file by file, so each file shows in the list and can be cancelled or retried on its own. Missing folders are made on the way. Empty folders, links and special files are skipped. Files of the same name on the other side are replaced; an upload asks once if the folder itself already exists.
 - Transfers go into a list under the tree, with a progress bar and the size done. Two run at the same time; the rest wait. **Cancel** stops one.
@@ -209,6 +210,7 @@ Clicking a row gives its pane the keys. Beside a terminal the keys stay with the
 In a file browser (SFTP, FTP, FTPS or SMB tab, or the file pane beside a terminal) press **This computer**. A second pane opens beside the server's, showing your own disk.
 
 - Select something in one pane and press **Copy →** (server to this computer) or **← Copy** (this computer to the server). Folders copy with everything in them.
+- **Copy →** takes several files and folders at once, **← Copy** one at a time.
 - A copy goes into the folder selected on the other side, or the top folder of that pane when none is.
 - The copies use the same transfer queue as upload and download, with cancel, retry and resume.
 - **← Copy** asks before replacing a file on the server. **Copy →** never replaces a local file: it says so and stops.

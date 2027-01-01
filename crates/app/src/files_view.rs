@@ -243,10 +243,7 @@ fn pane(state: &State, focus: Option<bool>, room_for_details: bool) -> Element<'
 }
 
 fn view_row(state: &State, tree_row: Row, details: bool) -> Element<'_, Message> {
-    let is_selected = state
-        .selected
-        .as_ref()
-        .is_some_and(|(path, _)| *path == tree_row.path);
+    let is_selected = state.is_selected(&tree_row.path);
     let is_folder = tree_row.entry.kind == EntryKind::Folder;
     let indent = space::horizontal().width(Length::Fixed(INDENT * tree_row.depth as f32));
 
@@ -314,11 +311,7 @@ fn view_row(state: &State, tree_row: Row, details: bool) -> Element<'_, Message>
         .as_ref()
         .filter(|menu| menu.path == tree_row.path);
     let right_press = Message::MenuOpened(tree_row.path.clone(), kind);
-    let on_press = if is_folder {
-        Message::FolderToggled(tree_row.path)
-    } else {
-        Message::Selected(tree_row.path, kind)
-    };
+    let on_press = Message::RowPressed(tree_row.path, kind);
     let line = container(line)
         .padding([5, 8])
         .width(Length::Fill)
@@ -328,7 +321,7 @@ fn view_row(state: &State, tree_row: Row, details: bool) -> Element<'_, Message>
         .on_press(on_press)
         .on_right_press(right_press);
     match menu_here {
-        Some(menu) => column![line, files_menu_view::view(menu)].into(),
+        Some(menu) => column![line, files_menu_view::view(state, menu)].into(),
         None => line.into(),
     }
 }

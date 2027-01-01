@@ -1,6 +1,6 @@
 //! What the file pane can tell about its tree and selection.
 
-use remotething_files::EntryKind;
+use remotething_files::{Entry, EntryKind};
 
 use crate::files_pane::{Listing, Row, State};
 
@@ -32,9 +32,9 @@ impl State {
     }
 
     /// Where an upload goes: into the selected folder, beside the selected
-    /// file, or into the root when nothing is selected.
+    /// file, or into the root when nothing or more than one row is selected.
     pub(crate) fn upload_folder(&self) -> String {
-        match &self.selected {
+        match self.only_selected() {
             Some((path, EntryKind::Folder)) => path.clone(),
             Some((path, _)) => remotething_files::parent(path).unwrap_or_else(|| self.root.clone()),
             None => self.root.clone(),
@@ -47,24 +47,128 @@ impl State {
         Some(remotething_files::join(&self.upload_folder(), &name))
     }
 
-    /// The selected folder, if a folder is selected.
-    pub(crate) fn selected_folder(&self) -> Option<&str> {
-        match &self.selected {
-            Some((path, EntryKind::Folder)) => Some(path),
+    /// The selected row, unless there are more.
+    pub(crate) fn only_selected(&self) -> Option<&(String, EntryKind)> {
+        match self.selected.as_slice() {
+            [only] => Some(only),
             _ => None,
         }
     }
 
-    /// Whether something is selected that can be downloaded: a file or a folder.
-    pub(crate) fn can_download(&self) -> bool {
-        self.selected_file().is_some() || self.selected_folder().is_some()
+    pub(crate) fn has_many_selected(&self) -> bool {
+        self.selected.len() > 1
     }
 
-    /// The selected path, when it is something that can be downloaded.
+    pub(crate) fn is_selected(&self, path: &str) -> bool {
+        self.selected.iter().any(|(selected, _)| selected == path)
+    }
+
+    /// Whether something is selected that can be downloaded: files or folders.
+    pub(crate) fn can_download(&self) -> bool {
+        self.selected
+            .iter()
+            .any(|(_, kind)| *kind != EntryKind::Other)
+    }
+
+    /// The selected path, when it is a single file.
     pub(crate) fn selected_file(&self) -> Option<&str> {
-        match &self.selected {
+        match self.only_selected() {
             Some((path, EntryKind::File | EntryKind::Link)) => Some(path),
             _ => None,
         }
     }
+
+    /// The selection without what is inside a selected folder, which comes with the folder.
+    pub(crate) fn outermost_selected(&self) -> Vec<(String, EntryKind)> {
+        let is_outermost = |path: &str| {
+            let mut folders = self
+                .selected
+                .iter()
+                .filter(|(_, kind)| *kind == EntryKind::Folder);
+            !folders.any(|(folder, _)| is_inside(path, folder))
+        };
+        let outermost = self.selected.iter().filter(|(path, _)| is_outermost(path));
+        outermost.cloned().collect()
+    }
+
+    /// Selects one row and nothing else.
+    pub(crate) fn select_only(&mut self, path: String, kind: EntryKind) {
+        self.anchor = Some(path.clone());
+        self.selected = vec![(path, kind)];
+    }
+
+    pub(crate) fn clear_selection(&mut self) {
+        self.anchor = None;
+        self.selected.clear();
+    }
+
+    /// Adds a row to the selection, or takes it out.
+    pub(crate) fn toggle_selected(&mut self, path: String, kind: EntryKind) {
+        self.anchor = Some(path.clone());
+        if self.is_selected(&path) {
+            self.selected.retain(|(selected, _)| *selected != path);
+            return;
+        }
+        // Opening a folder selects it. Picking files in it then means those files, not the
+        // whole folder.
+        self.selected
+            .retain(|(selected, _)| !is_inside(&path, selected));
+        self.selected.push((path, kind));
+        self.drop_special_files();
+    }
+
+    /// Selects every row from the last one picked to this one.
+    pub(crate) fn select_up_to(&mut self, path: &str) {
+        let rows = self.rows();
+        let position = |wanted: &str| rows.iter().position(|row| row.path == wanted);
+        let Some(end) = position(path) else {
+            return;
+        };
+        let start = self.anchor.as_deref().and_then(position).unwrap_or(end);
+        let range = &rows[start.min(end)..=start.max(end)];
+        self.anchor = Some(rows[start].path.clone());
+        self.selected = range
+            .iter()
+            .map(|row| (row.path.clone(), row.entry.kind))
+            .collect();
+        // The row the keyboard is on comes last.
+        if end < start {
+            self.selected.reverse();
+        }
+        self.drop_special_files();
+    }
+
+    /// Devices, sockets and the like offer neither download nor delete, so they are only
+    /// ever selected alone.
+    fn drop_special_files(&mut self) {
+        if self.has_many_selected() {
+            self.selected.retain(|(_, kind)| *kind != EntryKind::Other);
+        }
+    }
+
+    /// A folder was read again: what is not in it any more is not selected either.
+    pub(crate) fn forget_missing(&mut self, folder: &str, entries: &[Entry]) {
+        let before = self.selected.len();
+        self.selected.retain(|(path, _)| {
+            remotething_files::parent(path).as_deref() != Some(folder)
+                || entries
+                    .iter()
+                    .any(|entry| remotething_files::join(folder, &entry.name) == *path)
+        });
+        if self.selected.len() != before {
+            // Its question may have been about those.
+            self.menu = None;
+        }
+    }
 }
+
+/// Whether `path` is somewhere under `folder`.
+fn is_inside(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_end_matches('/');
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.len() > 1 && rest.starts_with('/'))
+}
+
+#[cfg(test)]
+#[path = "files_selection_tests.rs"]
+mod tests;

@@ -5,6 +5,10 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.11.0 - 2027-01-01
+
+- Files: select several files and folders with Ctrl-click, Shift-click or Shift and the arrow keys, then download or delete them together.
+
 ## 1.10.0 - 2027-01-01
 
 - The app starts with a **New tab** instead of an empty space, and shows one again when the last tab closes. Opening something from the tree replaces it.

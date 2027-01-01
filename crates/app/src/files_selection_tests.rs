@@ -1,0 +1,202 @@
+//! Tests of `files_selection.rs`: picking rows with Ctrl and Shift, and what is done to them.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use iced::keyboard::Modifiers;
+use remotething_files::LocalFs;
+
+use super::*;
+use crate::files_menu::{self, Action};
+use crate::files_pane::{Message, Status, update};
+use crate::files_queueing::download_into;
+
+fn entry(name: &str, kind: EntryKind) -> Entry {
+    Entry {
+        name: name.to_string(),
+        kind,
+        size: None,
+        modified: None,
+        permissions: None,
+    }
+}
+
+/// `/srv` with an open folder `logs` (holding `a.log` and `b.log`), two files and a socket.
+fn pane() -> State {
+    let mut state = State::empty();
+    state.root = "/srv".to_string();
+    state.expanded.insert("/srv/logs".to_string());
+    let root = vec![
+        entry("logs", EntryKind::Folder),
+        entry("one.txt", EntryKind::File),
+        entry("socket", EntryKind::Other),
+        entry("two.txt", EntryKind::File),
+    ];
+    let logs = vec![
+        entry("a.log", EntryKind::File),
+        entry("b.log", EntryKind::File),
+    ];
+    let _ = update(&mut state, Message::Listed("/srv".to_string(), Ok(root)));
+    let listed = Message::Listed("/srv/logs".to_string(), Ok(logs));
+    let _ = update(&mut state, listed);
+    state
+}
+
+fn click(state: &mut State, path: &str, modifiers: Modifiers) {
+    let rows = state.rows();
+    let row = rows.iter().find(|row| row.path == path).unwrap();
+    state.modifiers = modifiers;
+    let pressed = Message::RowPressed(path.to_string(), row.entry.kind);
+    let _ = update(state, pressed);
+}
+
+fn selected(state: &State) -> Vec<&str> {
+    state
+        .selected
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect()
+}
+
+#[test]
+fn ctrl_adds_and_removes_rows_and_a_plain_click_starts_over() {
+    let mut state = pane();
+
+    click(&mut state, "/srv/one.txt", Modifiers::empty());
+    click(&mut state, "/srv/two.txt", Modifiers::COMMAND);
+    assert_eq!(selected(&state), ["/srv/one.txt", "/srv/two.txt"]);
+
+    click(&mut state, "/srv/one.txt", Modifiers::COMMAND);
+    assert_eq!(selected(&state), ["/srv/two.txt"]);
+
+    click(&mut state, "/srv/logs", Modifiers::COMMAND);
+    assert!(state.expanded.contains("/srv/logs"), "Ctrl does not fold");
+    click(&mut state, "/srv/one.txt", Modifiers::empty());
+    assert_eq!(selected(&state), ["/srv/one.txt"]);
+}
+
+#[test]
+fn shift_selects_from_the_last_picked_row_without_special_files() {
+    let mut state = pane();
+
+    click(&mut state, "/srv/logs/b.log", Modifiers::empty());
+    click(&mut state, "/srv/two.txt", Modifiers::SHIFT);
+    assert_eq!(
+        selected(&state),
+        ["/srv/logs/b.log", "/srv/one.txt", "/srv/two.txt"]
+    );
+
+    // The range starts at the same row, now upwards.
+    click(&mut state, "/srv/logs/a.log", Modifiers::SHIFT);
+    assert_eq!(selected(&state), ["/srv/logs/b.log", "/srv/logs/a.log"]);
+}
+
+#[test]
+fn picking_files_in_a_folder_that_was_just_opened_leaves_the_folder_out() {
+    let mut state = pane();
+    state.select_only("/srv/logs".to_string(), EntryKind::Folder);
+
+    click(&mut state, "/srv/logs/a.log", Modifiers::COMMAND);
+    click(&mut state, "/srv/logs/b.log", Modifiers::COMMAND);
+
+    assert_eq!(selected(&state), ["/srv/logs/a.log", "/srv/logs/b.log"]);
+}
+
+#[test]
+fn a_right_click_keeps_a_selection_it_is_part_of() {
+    let mut state = pane();
+    click(&mut state, "/srv/one.txt", Modifiers::empty());
+    click(&mut state, "/srv/two.txt", Modifiers::COMMAND);
+
+    files_menu::open(&mut state, "/srv/one.txt".to_string(), EntryKind::File);
+    assert_eq!(state.selected.len(), 2);
+
+    files_menu::open(&mut state, "/srv/logs/a.log".to_string(), EntryKind::File);
+    assert_eq!(selected(&state), ["/srv/logs/a.log"]);
+}
+
+#[test]
+fn several_rows_only_offer_download_and_delete() {
+    assert_eq!(
+        files_menu::ACTIONS_FOR_MANY,
+        [Action::Download, Action::Delete]
+    );
+}
+
+#[test]
+fn rows_that_are_gone_after_a_refresh_are_not_selected_and_close_the_question() {
+    let mut state = pane();
+    click(&mut state, "/srv/one.txt", Modifiers::empty());
+    click(&mut state, "/srv/two.txt", Modifiers::COMMAND);
+    files_menu::open(&mut state, "/srv/one.txt".to_string(), EntryKind::File);
+    let _ = files_menu::choose(&mut state, Action::Delete);
+
+    let left = vec![entry("two.txt", EntryKind::File)];
+    let _ = update(&mut state, Message::Listed("/srv".to_string(), Ok(left)));
+
+    assert_eq!(selected(&state), ["/srv/two.txt"]);
+    assert!(state.menu.is_none());
+}
+
+fn text_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+#[tokio::test]
+async fn deleting_takes_the_contents_before_the_folder_and_goes_on_after_a_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = text_path(directory.path());
+    for folder in ["full", "kept"] {
+        std::fs::create_dir(directory.path().join(folder)).unwrap();
+        std::fs::write(directory.path().join(folder).join("x.txt"), "x").unwrap();
+    }
+    std::fs::write(directory.path().join("last.txt"), "x").unwrap();
+    let rows = vec![
+        (format!("{root}/full"), EntryKind::Folder),
+        (format!("{root}/full/x.txt"), EntryKind::File),
+        // Not empty, and its file is not selected.
+        (format!("{root}/kept"), EntryKind::Folder),
+        (format!("{root}/last.txt"), EntryKind::File),
+    ];
+
+    let (folders, problem) = files_menu::delete_all(Arc::new(LocalFs), rows).await;
+
+    assert!(!directory.path().join("full").exists());
+    assert!(!directory.path().join("last.txt").exists());
+    assert!(directory.path().join("kept/x.txt").exists());
+    assert_eq!(folders, [root], "a deleted folder is not read again");
+    assert!(problem.unwrap().contains("kept"));
+}
+
+#[tokio::test]
+async fn a_download_of_several_rows_never_replaces_a_file() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("old.txt"), "mine").unwrap();
+    let mut state = State::empty();
+    state.files = Some(Arc::new(LocalFs));
+    state.selected = ["/srv/a/same.txt", "/srv/b/same.txt", "/srv/old.txt"]
+        .map(|path| (path.to_string(), EntryKind::File))
+        .to_vec();
+
+    let _ = download_into(&mut state, directory.path().to_path_buf());
+
+    let queued: Vec<_> = state.queue.jobs.iter().map(|job| &job.remote).collect();
+    assert_eq!(queued, ["/srv/a/same.txt"]);
+    assert!(
+        matches!(&state.status, Some(Status::Failed(reason)) if reason.contains("same.txt, old.txt"))
+    );
+}
+
+#[test]
+fn what_is_inside_a_selected_folder_comes_with_it() {
+    let mut state = pane();
+    click(&mut state, "/srv/logs/b.log", Modifiers::empty());
+    click(&mut state, "/srv/logs", Modifiers::SHIFT);
+    click(&mut state, "/srv/one.txt", Modifiers::COMMAND);
+
+    let outermost = state.outermost_selected();
+
+    let paths: Vec<_> = outermost.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["/srv/logs", "/srv/one.txt"]);
+    assert!(!is_inside("/srv/logs2", "/srv/logs"));
+}

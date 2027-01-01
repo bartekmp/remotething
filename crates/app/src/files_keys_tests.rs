@@ -40,7 +40,7 @@ fn press(state: &mut State, named: Named) {
 }
 
 fn selected(state: &State) -> Option<&str> {
-    state.selected.as_ref().map(|(path, _)| path.as_str())
+    state.selected.last().map(|(path, _)| path.as_str())
 }
 
 #[test]
