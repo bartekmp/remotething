@@ -227,6 +227,7 @@ fn main() -> Result<()> {
             iced::Task::none()
         };
         let mut state = state;
+        let focus_new_tab = state.fill_empty_window();
         let look_for_keyring = match &keyring {
             Ok(_) => iced::Task::none(),
             Err(_) => state.look_for_keyring(),
@@ -234,7 +235,7 @@ fn main() -> Result<()> {
         (
             state,
             iced::Task::batch([
-                open_main.discard(),
+                open_main.discard().chain(focus_new_tab),
                 ask_mode,
                 ask_scale,
                 maximize,

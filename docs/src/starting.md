@@ -12,7 +12,7 @@ The window has two parts: the connection tree on the left and open tabs in the c
 - Click a folder's name, or a connection, to select it.
 - Double-click a connection to open it in a new tab.
 - Drag the right edge of the tree to make it wider or narrower (240 to 560 pixels; below 300 the buttons above the tree show only their icons). The app remembers the width. Long names end in "…", and the whole name shows in a hint under the pointer.
-- The button at the top of the tree folds it to a narrow strip; press it again to bring it back. The app remembers this. The strip keeps the buttons as icons (New folder, New connection, Credentials, Settings, with their names on hover), and pressing one unfolds the tree.
+- The button at the top of the tree folds it to a narrow strip; press it again to bring it back. The app remembers this. The strip keeps the buttons as icons (New folder, New connection, Credentials, Start a new local terminal, Settings, with their names on hover). Pressing one unfolds the tree, except the local terminal, which just opens.
 - **New folder** and **New connection** add an item inside the selected folder, or beside the selected connection. With nothing selected they go to the top level. The properties panel opens for the new item.
 
 ![The connection tree and the properties panel](images/properties.png)
@@ -48,7 +48,7 @@ A folder cannot be dropped into itself or into one of its own sub-folders. Folde
 
 | Action | How |
 | --- | --- |
-| New tab | **Ctrl+Shift+T**, or the **+** at the end of the tab bar. It lists your recent connections; type to search all of them, press Enter for the first match |
+| New tab | **Ctrl+Shift+T**, or the **+** at the end of the tab bar. It lists your recent connections; type to search all of them, press Enter for the first match. The app starts with one, and shows it again when the last tab closes |
 | Go to anything | **Ctrl+Shift+P** opens the command palette over the window. Type a few letters of a connection's name or host, or of an action (New tab, Credentials, Settings). **Up** and **Down** move, **Enter** or a click chooses, **Esc** or the same keys again close it. With nothing typed it lists your recent connections |
 | Switch tabs | **Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and the previous tab, wrapping round. **Alt+1** to **Alt+8** go to that tab; **Alt+9** goes to the last one |
 | List the shortcuts | **F1** shows every shortcut in a box over the window. **Esc**, **F1** or a click outside closes it. It works over a remote desktop too |

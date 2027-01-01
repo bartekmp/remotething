@@ -137,6 +137,7 @@ pub enum Message {
     ConnectionOpened(String),
     NewFolderPressed,
     NewConnectionPressed,
+    LocalTerminalPressed,
     CredentialsPressed,
     RowEntered(Selection),
     RowExited(Selection),
@@ -162,6 +163,7 @@ pub enum Event {
     Search(String),
     NewFolder,
     NewConnection,
+    NewLocalTerminal,
     ShowCredentials,
     /// Show the context menu for a row, or for the empty space.
     Menu(Option<Selection>),
@@ -187,6 +189,7 @@ pub fn update(state: &mut State, message: Message) -> Option<Event> {
         Message::ConnectionOpened(id) => Some(Event::Open(id)),
         Message::NewFolderPressed => Some(Event::NewFolder),
         Message::NewConnectionPressed => Some(Event::NewConnection),
+        Message::LocalTerminalPressed => Some(Event::NewLocalTerminal),
         Message::CredentialsPressed => Some(Event::ShowCredentials),
         Message::RowEntered(row) => {
             state.hovered = Some(row);

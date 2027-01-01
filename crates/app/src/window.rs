@@ -186,8 +186,8 @@ fn tree_edge(state: &State) -> Element<'_, Message> {
         .into()
 }
 
-/// What the sidebar buttons do, in the order shown: new folder, new connection, credentials.
-fn sidebar_actions() -> [(Icon, String, Message); 3] {
+/// What the sidebar buttons do, in the order shown.
+fn sidebar_actions() -> [(Icon, String, Message); 4] {
     [
         (
             icons::FOLDER_PLUS,
@@ -203,6 +203,11 @@ fn sidebar_actions() -> [(Icon, String, Message); 3] {
             icons::KEY,
             fl!("tree-credentials"),
             Message::Tree(tree::Message::CredentialsPressed),
+        ),
+        (
+            icons::SQUARE_TERMINAL,
+            fl!("tree-local-terminal"),
+            Message::Tree(tree::Message::LocalTerminalPressed),
         ),
     ]
 }
@@ -272,7 +277,7 @@ fn rail_button<'a>(
 }
 
 /// The folded tree: the button that brings it back, the same actions as icons, and settings
-/// at the bottom. Pressing an action also unfolds the tree.
+/// at the bottom. Pressing an action that needs the tree also unfolds it.
 fn rail<'a>(width: Option<f32>, centre: Centre) -> Element<'a, Message> {
     let expand = icon_button(icons::PANEL_LEFT_OPEN, Message::TreeCollapseToggled);
     let mut actions = column![].spacing(look::GAP).align_x(Horizontal::Center);
@@ -308,7 +313,7 @@ fn expanded_tree(state: &State) -> Element<'_, Message> {
         icon_button(icons::PANEL_LEFT_CLOSE, Message::TreeCollapseToggled),
     ]
     .align_y(Vertical::Center);
-    let [folder, connection, credentials] = sidebar_actions();
+    let [folder, connection, credentials, terminal] = sidebar_actions();
     let credentials_showing = is_credentials(&credentials.2, state.centre());
     let toolbar: Element<'_, Message> = if tree_width(state) < LABELS_FROM {
         // No room for the names: icons only, with the name when the pointer rests on one.
@@ -321,6 +326,7 @@ fn expanded_tree(state: &State) -> Element<'_, Message> {
                 credentials.2,
                 credentials_showing,
             ),
+            rail_button(terminal.0, terminal.1, terminal.2, false),
         ]
         .spacing(6)
         .into()
@@ -337,6 +343,7 @@ fn expanded_tree(state: &State) -> Element<'_, Message> {
                 credentials.2,
                 credentials_showing,
             ),
+            labelled_button(terminal.0, terminal.1, terminal.2, false),
         ]
         .spacing(6)
         .into()

@@ -5,6 +5,11 @@ under "Unreleased"; `cargo xtask bump` moves them under the new version.
 
 ## Unreleased
 
+## 1.10.0 - 2027-01-01
+
+- The app starts with a **New tab** instead of an empty space, and shows one again when the last tab closes. Opening something from the tree replaces it.
+- New button above the tree: **Start a new local terminal**.
+
 ## 1.9.0 - 2026-12-29
 
 - New folders and connections: the cursor is in the **Name** field with the suggested name selected, so you can type at once and go on with Tab. **Host** starts empty.

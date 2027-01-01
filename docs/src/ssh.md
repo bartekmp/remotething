@@ -132,7 +132,7 @@ A connection with the protocol **Local shell** opens a terminal on this machine,
 | Start in | The folder to start in; `~` is your home folder, which is also the default |
 | Variables | `NAME=value` pairs, with quotes for values that have spaces: `LANG=pl_PL.UTF-8 EDITOR=vim` |
 
-For a quick shell without saving anything, press **Ctrl+Shift+L**, pick **New local terminal** in the new-tab box or the palette, or type `local` there (`local zsh` or `local://tmux` for another shell). The tab can be saved as a connection from its right-click menu, like a typed SSH address. A local tab is a terminal like an SSH one, without **Browse files** and port forwards.
+For a quick shell without saving anything, press **Ctrl+Shift+L** or **Start a new local terminal** above the tree, pick **New local terminal** in the new-tab box or the palette, or type `local` there (`local zsh` or `local://tmux` for another shell). The tab can be saved as a connection from its right-click menu, like a typed SSH address. A local tab is a terminal like an SSH one, without **Browse files** and port forwards.
 
 ## WSL distributions (Windows)
 

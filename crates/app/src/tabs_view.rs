@@ -33,9 +33,7 @@ pub fn view<'a>(
     app: &'a crate::app::State,
 ) -> Element<'a, Message> {
     if state.tabs.is_empty() {
-        return container(text(fl!("tabs-empty")).style(theme::secondary_text))
-            .center(Length::Fill)
-            .into();
+        return space().width(Length::Fill).height(Length::Fill).into();
     }
     // The bar depends on the width it gets, which is only known at layout time.
     responsive(move |size| view_sized(state, store, recent, layout, now, size.width, app)).into()
