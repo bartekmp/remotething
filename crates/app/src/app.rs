@@ -204,6 +204,8 @@ pub enum Message {
         /// Whether a text field already used the key.
         captured: bool,
     },
+    /// Ctrl, Shift, Alt or the like went down or up.
+    ModifiersChanged(keyboard::Modifiers),
     KeyReleased {
         key: keyboard::Key,
         physical: keyboard::key::Physical,
@@ -666,6 +668,13 @@ fn handle(state: &mut State, message: Message) -> Task<Message> {
             state.tabs.rescale_desktops();
             for window in &mut state.detached {
                 window.tabs.rescale_desktops();
+            }
+        }
+        // Every pane hears of it: the key may go up when another tab is in front.
+        Message::ModifiersChanged(modifiers) => {
+            state.tabs.set_modifiers(modifiers);
+            for window in &mut state.detached {
+                window.tabs.set_modifiers(modifiers);
             }
         }
         Message::KeyReleased { key, physical } => {

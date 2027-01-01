@@ -48,10 +48,10 @@ pub(crate) fn on_key(state: &mut State, key: &Key, modifiers: Modifiers) -> Task
         return Task::none();
     };
     match named {
-        Named::ArrowDown => step(state, 1),
-        Named::ArrowUp => step(state, -1),
-        Named::Home => jump(state, false),
-        Named::End => jump(state, true),
+        Named::ArrowDown => step(state, 1, modifiers.shift()),
+        Named::ArrowUp => step(state, -1, modifiers.shift()),
+        Named::Home => jump(state, false, modifiers.shift()),
+        Named::End => jump(state, true, modifiers.shift()),
         Named::ArrowRight => open_or_enter(state),
         Named::ArrowLeft => close_or_leave(state),
         Named::Enter => activate(state),
@@ -85,19 +85,24 @@ fn send(state: &mut State, message: Message) -> Task<Message> {
     files_pane::update(state, message).0
 }
 
-/// The index of the selected row among `rows`.
+/// The index among `rows` of the row the keyboard is on.
 fn selected_index(state: &State, rows: &[Row]) -> Option<usize> {
-    let (selected, _) = state.selected.as_ref()?;
+    let (selected, _) = state.selected.last()?;
     rows.iter().position(|row| &row.path == selected)
 }
 
-/// Selects the row at `index` and scrolls the list to it.
-fn select(state: &mut State, rows: &[Row], index: usize) -> Task<Message> {
+/// Selects the row at `index` and scrolls the list to it. With `extend`, the rows on the way
+/// are selected too.
+fn select(state: &mut State, rows: &[Row], index: usize, extend: bool) -> Task<Message> {
     let Some(row) = rows.get(index) else {
         return Task::none();
     };
-    let selected = Message::Selected(row.path.clone(), row.entry.kind);
-    let selecting = send(state, selected);
+    let selecting = if extend {
+        state.select_up_to(&row.path);
+        Task::none()
+    } else {
+        send(state, Message::Selected(row.path.clone(), row.entry.kind))
+    };
     let last = rows.len().saturating_sub(1).max(1);
     let offset = RelativeOffset {
         x: 0.0,
@@ -106,7 +111,7 @@ fn select(state: &mut State, rows: &[Row], index: usize) -> Task<Message> {
     Task::batch([selecting, operation::snap_to(list_id(state), offset)])
 }
 
-fn step(state: &mut State, delta: isize) -> Task<Message> {
+fn step(state: &mut State, delta: isize, extend: bool) -> Task<Message> {
     let rows = state.rows();
     if rows.is_empty() {
         return Task::none();
@@ -117,33 +122,33 @@ fn step(state: &mut State, delta: isize) -> Task<Message> {
         None if delta > 0 => 0,
         None => rows.len() - 1,
     };
-    select(state, &rows, index)
+    select(state, &rows, index, extend)
 }
 
-fn jump(state: &mut State, to_end: bool) -> Task<Message> {
+fn jump(state: &mut State, to_end: bool, extend: bool) -> Task<Message> {
     let rows = state.rows();
     let index = if to_end {
         rows.len().saturating_sub(1)
     } else {
         0
     };
-    select(state, &rows, index)
+    select(state, &rows, index, extend)
 }
 
 /// Right: unfolds a closed folder, and on an open one moves into it.
 fn open_or_enter(state: &mut State) -> Task<Message> {
-    let Some((path, EntryKind::Folder)) = state.selected.clone() else {
+    let Some((path, EntryKind::Folder)) = state.only_selected().cloned() else {
         return Task::none();
     };
     if state.expanded.contains(&path) {
-        return step(state, 1);
+        return step(state, 1, false);
     }
     send(state, Message::FolderToggled(path))
 }
 
 /// Left: folds an open folder, and otherwise moves to the folder that holds the row.
 fn close_or_leave(state: &mut State) -> Task<Message> {
-    let Some((path, kind)) = state.selected.clone() else {
+    let Some((path, kind)) = state.only_selected().cloned() else {
         return Task::none();
     };
     if kind == EntryKind::Folder && state.expanded.contains(&path) {
@@ -155,23 +160,27 @@ fn close_or_leave(state: &mut State) -> Task<Message> {
     };
     let depth = rows[index].depth;
     match rows[..index].iter().rposition(|row| row.depth < depth) {
-        Some(parent) => select(state, &rows, parent),
+        Some(parent) => select(state, &rows, parent, false),
         None => Task::none(),
     }
 }
 
 /// Enter: folds or unfolds a folder, and previews a file.
 fn activate(state: &mut State) -> Task<Message> {
-    match state.selected.clone() {
+    match state.only_selected().cloned() {
         Some((path, EntryKind::Folder)) => send(state, Message::FolderToggled(path)),
         Some((_, EntryKind::File | EntryKind::Link)) => send(state, Message::PreviewPressed),
         _ => Task::none(),
     }
 }
 
-/// F2 and Delete: the menu's rename or delete step for the selected row.
+/// F2 and Delete: the menu's rename or delete step for what is selected. Only one row at a
+/// time can be renamed.
 fn ask(state: &mut State, action: Action) -> Task<Message> {
-    let Some((path, kind)) = state.selected.clone() else {
+    if action == Action::Rename && state.has_many_selected() {
+        return Task::none();
+    }
+    let Some((path, kind)) = state.selected.last().cloned() else {
         return Task::none();
     };
     files_menu::open(state, path, kind);

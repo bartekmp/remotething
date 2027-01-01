@@ -3,18 +3,25 @@
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Length};
 
-use crate::files_menu::{Action, Menu, Mode, NAME_INPUT, actions, delete_question, is_valid_name};
-use crate::files_pane::Message;
+use crate::files_menu::{
+    ACTIONS_FOR_MANY, Action, Menu, Mode, NAME_INPUT, actions, delete_question, is_valid_name,
+};
+use crate::files_pane::{Message, State};
 use crate::i18n::fl;
 use crate::theme;
 
-pub(crate) fn view(menu: &Menu) -> Element<'_, Message> {
-    let content: Element<'_, Message> = match &menu.mode {
-        Mode::Actions => column(actions(menu.kind).iter().map(|action| item(*action))).into(),
+pub(crate) fn view<'a>(state: &State, menu: &'a Menu) -> Element<'a, Message> {
+    let offered = if state.has_many_selected() {
+        ACTIONS_FOR_MANY
+    } else {
+        actions(menu.kind)
+    };
+    let content: Element<'a, Message> = match &menu.mode {
+        Mode::Actions => column(offered.iter().map(|action| item(*action))).into(),
         Mode::Renaming(name) => name_field(fl!("files-rename-label"), name),
         Mode::NewFolder(name) => name_field(fl!("files-new-folder-label"), name),
         Mode::ConfirmDelete => column![
-            text(delete_question(&menu.path, menu.kind)).size(theme::TEXT_SMALL),
+            text(delete_question(state)).size(theme::TEXT_SMALL),
             row![
                 button(text(fl!("files-delete")).size(theme::TEXT_SMALL))
                     .style(theme::danger)

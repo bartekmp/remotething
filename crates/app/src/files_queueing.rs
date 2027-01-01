@@ -1,14 +1,18 @@
 //! What the file pane does to put transfers in line: asking the server first,
 //! turning folders into their files, and starting what is next.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
+use remotething_files::EntryKind;
 
 use crate::files_folders;
+use crate::files_menu::name_of;
 use crate::files_pane::{Message, State};
 use crate::files_transfer;
+use crate::i18n::fl;
 use crate::transfer_queue::Direction;
 
 /// Asks the server whether the upload would replace a file, before sending anything.
@@ -56,23 +60,52 @@ pub(crate) fn start_download(state: &mut State, local: PathBuf) -> Task<Message>
     start_ready(state)
 }
 
-/// Lists the selected remote folder and queues a download of every file in it,
-/// into a folder of the same name inside `destination`.
-pub(crate) fn download_folder(state: &mut State, destination: PathBuf) -> Task<Message> {
-    let (Some(files), Some(remote)) = (state.files.clone(), state.selected_folder()) else {
+/// Queues a download of everything selected into the local folder `destination`. A folder
+/// brings every file in it, into a folder of the same name.
+pub(crate) fn download_into(state: &mut State, destination: PathBuf) -> Task<Message> {
+    let Some(files) = state.files.clone() else {
         return Task::none();
     };
-    let remote = remote.to_string();
-    let name = remote.rsplit('/').next().unwrap_or("folder").to_string();
-    let local_folder = destination.join(name);
+    let selected = state.outermost_selected();
+    // The names come from the server, so they must be plain before they are joined to a local path.
+    if let Some((path, _)) = selected
+        .iter()
+        .find(|(path, _)| !files_folders::is_plain_name(name_of(path)))
+    {
+        return state.show_problem(fl!("files-unsafe-name", name = path.as_str()));
+    }
+
     state.status = None;
-    expand(Direction::Download, async move {
-        let found = files
-            .files_under(&remote)
-            .await
-            .map_err(|error| error.to_string())?;
-        files_folders::downloads(&remote, &local_folder, &found)
-    })
+    let mut tasks = Vec::new();
+    let mut names = HashSet::new();
+    let mut skipped = Vec::new();
+    for (remote, kind) in selected {
+        let name = name_of(&remote).to_string();
+        let local = destination.join(&name);
+        // Two folders can hold files of the same name, and neither may replace the other.
+        let is_taken = !names.insert(name.clone());
+        let is_folder = kind == EntryKind::Folder;
+        if is_taken || (!is_folder && local.exists()) {
+            skipped.push(name);
+        } else if is_folder {
+            let files = Arc::clone(&files);
+            tasks.push(expand(Direction::Download, async move {
+                let found = files
+                    .files_under(&remote)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                files_folders::downloads(&remote, &local, &found)
+            }));
+        } else {
+            state.queue.add(Direction::Download, local, remote);
+        }
+    }
+    tasks.push(start_ready(state));
+    if !skipped.is_empty() {
+        let names = skipped.join(", ");
+        tasks.push(state.show_problem(fl!("files-download-exists", names = names)));
+    }
+    Task::batch(tasks)
 }
 
 /// Waits for the files a folder stands for, then hands them over as `Message::Expanded`.

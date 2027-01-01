@@ -144,6 +144,14 @@ impl State {
         self.stage = Stage::Browsing(Box::new(files));
     }
 
+    /// The files, when they are showing.
+    pub(crate) fn files(&mut self) -> Option<&mut files_pane::State> {
+        match &mut self.stage {
+            Stage::Browsing(pane) => Some(pane),
+            _ => None,
+        }
+    }
+
     /// A key in the files, when they are showing.
     pub(crate) fn key(
         &mut self,

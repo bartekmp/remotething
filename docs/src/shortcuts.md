@@ -33,6 +33,8 @@
 | Keys | What it does |
 | --- | --- |
 | Arrow keys, **Enter** | Move, open and fold folders |
+| **Shift** + **Up**, **Down**, **Home**, **End** | Select several files and folders |
+| **Ctrl**-click, **Shift**-click | Add one to the selection, select up to it |
 | **Tab** | Switch between the two panes |
 | **F2**, **Delete**, **F5** | Rename, delete, refresh |
 

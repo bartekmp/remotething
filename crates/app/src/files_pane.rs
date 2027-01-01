@@ -15,7 +15,7 @@ use crate::files_dual;
 use crate::files_menu::{self, Action, Menu};
 use crate::files_preview::{self, Preview};
 use crate::files_queueing::{
-    check_upload, download_folder, refresh, start_download, start_ready, start_upload,
+    check_upload, download_into, refresh, start_download, start_ready, start_upload,
 };
 use crate::i18n::fl;
 use crate::transfer_queue::{Direction, Queue};
@@ -47,8 +47,12 @@ pub struct State {
     pub(crate) root: String,
     pub(crate) listings: HashMap<String, Listing>,
     pub(crate) expanded: HashSet<String>,
-    /// The highlighted row, as path and kind.
-    pub(crate) selected: Option<(String, EntryKind)>,
+    /// The highlighted rows, as path and kind. The last one is where the keyboard is.
+    pub(crate) selected: Vec<(String, EntryKind)>,
+    /// The row picked last without Shift, where a range starts.
+    pub(crate) anchor: Option<String>,
+    /// The Ctrl, Shift and other such keys that are down, for clicks on rows.
+    pub(crate) modifiers: iced::keyboard::Modifiers,
     /// The uploads and downloads of this pane, waiting, running and over.
     pub(crate) queue: Queue,
     /// An upload ended since the folders were last read again.
@@ -110,6 +114,8 @@ pub enum Message {
     Listed(String, Result<Vec<Entry>, String>),
     FolderToggled(String),
     Selected(String, EntryKind),
+    /// A click on a row. Ctrl adds it to the selection, Shift selects up to it.
+    RowPressed(String, EntryKind),
     UpPressed,
     RefreshPressed,
     UploadPressed,
@@ -132,6 +138,8 @@ pub enum Message {
     MenuDismissed,
     /// A rename, new folder or delete ended: the folder to read again, or the reason it failed.
     OperationDone(Result<String, String>),
+    /// Deleting ended: the folders to read again, and what went wrong, if anything.
+    DeleteDone(Vec<String>, Option<String>),
     PreviewPressed,
     /// The previewed file, fetched: its path and what it turned into.
     Previewed(String, Result<Content, String>),
@@ -241,7 +249,9 @@ impl State {
             root: String::new(),
             listings: HashMap::new(),
             expanded: HashSet::new(),
-            selected: None,
+            selected: Vec::new(),
+            anchor: None,
+            modifiers: iced::keyboard::Modifiers::default(),
             queue: Queue::default(),
             uploaded: false,
             preview: None,
@@ -309,7 +319,10 @@ async fn starting_folder(files: &dyn RemoteFs, wanted: Option<String>) -> Result
 fn is_a_pick(message: &Message) -> bool {
     matches!(
         message,
-        Message::Selected(..) | Message::FolderToggled(_) | Message::MenuOpened(..)
+        Message::Selected(..)
+            | Message::RowPressed(..)
+            | Message::FolderToggled(_)
+            | Message::MenuOpened(..)
     )
 }
 
@@ -333,7 +346,10 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
         }
         Message::Listed(folder, listed) => {
             let listing = match listed {
-                Ok(entries) => Listing::Loaded(entries),
+                Ok(entries) => {
+                    state.forget_missing(&folder, &entries);
+                    Listing::Loaded(entries)
+                }
                 Err(reason) => Listing::Failed(reason),
             };
             state.listings.insert(folder, listing);
@@ -341,7 +357,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
         }
         Message::FolderToggled(path) => {
             state.menu = None;
-            state.selected = Some((path.clone(), EntryKind::Folder));
+            state.select_only(path.clone(), EntryKind::Folder);
             if state.expanded.remove(&path) {
                 Task::none()
             } else {
@@ -354,14 +370,29 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
         }
         Message::Selected(path, kind) => {
             state.menu = None;
-            state.selected = Some((path, kind));
+            state.select_only(path, kind);
             Task::none()
+        }
+        Message::RowPressed(path, kind) => {
+            if state.modifiers.shift() {
+                state.menu = None;
+                state.select_up_to(&path);
+                Task::none()
+            } else if state.modifiers.command() {
+                state.menu = None;
+                state.toggle_selected(path, kind);
+                Task::none()
+            } else if kind == EntryKind::Folder {
+                return update(state, Message::FolderToggled(path));
+            } else {
+                return update(state, Message::Selected(path, kind));
+            }
         }
         Message::UpPressed => match remotething_files::parent(&state.root) {
             Some(parent) => {
                 state.menu = None;
                 state.root = parent.clone();
-                state.selected = None;
+                state.clear_selection();
                 state.list(&parent)
             }
             None => Task::none(),
@@ -391,17 +422,17 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             state.pending_replace = None;
             Task::none()
         }
-        Message::DownloadPressed => match (state.selected_file(), state.selected_folder()) {
-            (Some(path), _) => {
+        Message::DownloadPressed => match state.selected_file() {
+            Some(path) => {
                 let name = path.rsplit('/').next().unwrap_or(path).to_string();
                 let dialog = file_dialog::save_any(fl!("files-download"), name);
                 Task::perform(dialog, Message::DownloadPicked)
             }
-            (None, Some(_)) => Task::perform(
+            None if state.can_download() => Task::perform(
                 file_dialog::pick_folder(fl!("files-download-folder")),
                 Message::DownloadFolderPicked,
             ),
-            (None, None) => Task::none(),
+            None => Task::none(),
         },
         Message::MenuOpened(path, kind) => {
             files_menu::open(state, path, kind);
@@ -418,6 +449,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             Task::none()
         }
         Message::OperationDone(result) => files_menu::done(state, result),
+        Message::DeleteDone(folders, problem) => files_menu::deleted(state, folders, problem),
         Message::PreviewPressed => files_preview::open(state),
         Message::Previewed(path, result) => {
             files_preview::arrived(state, &path, result);
@@ -437,7 +469,7 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             file_dialog::pick_folder(fl!("files-upload-folder")),
             Message::UploadPicked,
         ),
-        Message::DownloadFolderPicked(Some(destination)) => download_folder(state, destination),
+        Message::DownloadFolderPicked(Some(destination)) => download_into(state, destination),
         Message::Expanded(direction, Ok(pairs)) => {
             for (local, remote) in pairs {
                 state.queue.add(direction, local, remote);

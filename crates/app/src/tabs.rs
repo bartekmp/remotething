@@ -304,6 +304,19 @@ impl State {
         iced::widget::operation::focus(launcher::SEARCH_INPUT)
     }
 
+    /// Tells the file panes which of Ctrl, Shift and the like are down.
+    pub(crate) fn set_modifiers(&mut self, modifiers: iced::keyboard::Modifiers) {
+        for tab in &mut self.tabs {
+            let Some(files) = tab.files() else {
+                continue;
+            };
+            files.modifiers = modifiers;
+            if let Some(other) = files.other.as_mut() {
+                other.modifiers = modifiers;
+            }
+        }
+    }
+
     /// A "New tab" that is the only tab and was not typed in makes room for what is opened.
     fn leave_unused_launcher(&mut self) {
         let [only] = self.tabs.as_slice() else {
@@ -410,6 +423,15 @@ impl Tab {
             _ => None,
         };
         program.unwrap_or_else(|| self.title.clone())
+    }
+
+    /// The file pane of this tab, when it has one.
+    fn files(&mut self) -> Option<&mut crate::files_pane::State> {
+        match &mut self.content {
+            Content::Session(session) => session.files(),
+            Content::Ftp(ftp) => ftp.files(),
+            _ => None,
+        }
     }
 
     /// Ends the drag of a pane's edge, if there is one.

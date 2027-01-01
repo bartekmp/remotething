@@ -108,6 +108,15 @@ impl State {
         }
     }
 
+    /// The files, beside the terminal or as the whole tab.
+    pub(crate) fn files(&mut self) -> Option<&mut files_pane::State> {
+        match &mut self.stage {
+            Stage::Browsing(browser) => Some(&mut browser.files),
+            Stage::Connected(live) => live.files.as_mut(),
+            _ => None,
+        }
+    }
+
     /// Whether a shell or a file browser is running, so closing the tab would cut it.
     /// Whether a sign-in form is showing, where Tab moves between the fields.
     pub(crate) fn is_asking(&self) -> bool {

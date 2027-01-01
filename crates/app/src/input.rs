@@ -360,6 +360,9 @@ fn translate(event: Event, status: iced::event::Status) -> Option<Message> {
             key,
             physical: physical_key,
         }),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+            Some(Message::ModifiersChanged(modifiers))
+        }
         Event::Window(window::Event::Focused) => Some(Message::WindowFocused),
         Event::Window(window::Event::Rescaled(scale)) => Some(Message::ScaleChanged(scale)),
         Event::Window(window::Event::Opened { size, .. })

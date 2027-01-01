@@ -44,7 +44,7 @@ fn opening_the_menu_selects_the_row() {
 
     assert_eq!(
         state.selected,
-        Some(("/home/ops/notes.txt".to_string(), EntryKind::File))
+        [("/home/ops/notes.txt".to_string(), EntryKind::File)]
     );
     assert_eq!(state.menu.unwrap().mode, Mode::Actions);
 }
@@ -169,7 +169,7 @@ fn a_problem_goes_away_after_a_while_but_a_newer_one_stays() {
 #[test]
 fn a_finished_operation_clears_the_selection_and_forgets_the_old_listing() {
     let mut state = pane();
-    state.selected = Some(("/home/ops/a".to_string(), EntryKind::File));
+    state.selected = vec![("/home/ops/a".to_string(), EntryKind::File)];
     state.listings.insert(
         "/home/ops".to_string(),
         crate::files_pane::Listing::Loaded(vec![]),
@@ -177,6 +177,6 @@ fn a_finished_operation_clears_the_selection_and_forgets_the_old_listing() {
 
     let _ = done(&mut state, Ok("/home/ops".to_string()));
 
-    assert_eq!(state.selected, None);
+    assert!(state.selected.is_empty());
     assert!(!state.listings.contains_key("/home/ops"));
 }

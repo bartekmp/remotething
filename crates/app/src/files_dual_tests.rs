@@ -39,8 +39,8 @@ fn nothing_can_be_copied_without_a_selection_on_the_sending_side() {
     assert!(!can_copy_to_local(&state));
     assert!(!can_copy_to_remote(&state));
 
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
-    state.other.as_mut().unwrap().selected = Some(("/home/me/b.txt".to_string(), EntryKind::File));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
+    state.other.as_mut().unwrap().selected = vec![("/home/me/b.txt".to_string(), EntryKind::File)];
 
     assert!(can_copy_to_local(&state));
     assert!(can_copy_to_remote(&state));
@@ -49,11 +49,11 @@ fn nothing_can_be_copied_without_a_selection_on_the_sending_side() {
 #[test]
 fn a_link_or_a_missing_pane_is_not_copied() {
     let mut state = dual("/home/me");
-    state.other.as_mut().unwrap().selected = Some(("/home/me/l".to_string(), EntryKind::Link));
+    state.other.as_mut().unwrap().selected = vec![("/home/me/l".to_string(), EntryKind::Link)];
     assert!(!can_copy_to_remote(&state));
 
     state.other = None;
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
     assert!(!can_copy_to_local(&state));
 }
 
@@ -62,7 +62,7 @@ async fn a_remote_file_is_queued_for_the_folder_selected_in_the_local_pane() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().to_string_lossy().replace('\\', "/");
     let mut state = dual(&folder);
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
 
     let _ = copy_to_local(&mut state);
 
@@ -77,8 +77,8 @@ async fn a_selected_local_folder_is_where_the_copy_lands() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().to_string_lossy().replace('\\', "/");
     let mut state = dual("/elsewhere");
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
-    state.other.as_mut().unwrap().selected = Some((folder, EntryKind::Folder));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
+    state.other.as_mut().unwrap().selected = vec![(folder, EntryKind::Folder)];
 
     let _ = copy_to_local(&mut state);
 
@@ -91,7 +91,7 @@ fn a_copy_never_replaces_a_local_file() {
     std::fs::write(directory.path().join("a.txt"), "mine").unwrap();
     let folder = directory.path().to_string_lossy().replace('\\', "/");
     let mut state = dual(&folder);
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
 
     let _ = copy_to_local(&mut state);
 
@@ -104,7 +104,7 @@ async fn a_finished_download_marks_the_local_pane_for_reading_again() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().to_string_lossy().replace('\\', "/");
     let mut state = dual(&folder);
-    state.selected = Some(("/srv/a.txt".to_string(), EntryKind::File));
+    state.selected = vec![("/srv/a.txt".to_string(), EntryKind::File)];
     let _ = copy_to_local(&mut state);
     let id = state.queue.jobs[0].id;
     let done = remotething_files::Transferred {
@@ -133,7 +133,7 @@ async fn a_server_name_that_is_not_plain_is_not_copied() {
         ("/srv/", EntryKind::File),
     ] {
         let mut state = dual(&folder);
-        state.selected = Some((path.to_string(), kind));
+        state.selected = vec![(path.to_string(), kind)];
 
         let _ = copy_to_local(&mut state);
 
