@@ -30,6 +30,7 @@ pub(crate) fn on_tree_event(state: &mut State, event: tree::Event) -> Task<Messa
         }
         tree::Event::NewFolder => return state.add_folder(state.folder_for_new_item()),
         tree::Event::NewConnection => return state.add_connection(state.folder_for_new_item()),
+        tree::Event::NewLocalTerminal => return state.open_local_terminal(),
         tree::Event::ShowCredentials => state.tabs.open_page(crate::tabs::Page::Credentials),
         tree::Event::Menu(target) => {
             if target.is_some() {

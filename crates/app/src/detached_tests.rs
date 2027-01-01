@@ -29,6 +29,14 @@ fn state_with_a_tab(directory: &tempfile::TempDir) -> State {
     state
 }
 
+/// What the main window falls back to when its last tab is gone.
+fn shows_only_a_new_tab(state: &State) -> bool {
+    matches!(
+        state.tabs.tabs.as_slice(),
+        [only] if matches!(only.content, tabs::Content::Launcher(_))
+    )
+}
+
 /// Moves the only tab to a window of its own, the way its menu does.
 fn move_out(state: &mut State) -> window::Id {
     let _ = update(state, Message::Tabs(tabs::Message::MenuRequested(0)));
@@ -43,7 +51,7 @@ fn a_tab_moved_out_leaves_the_main_window_and_fills_a_new_one() {
 
     let window = move_out(&mut state);
 
-    assert!(state.tabs.tabs.is_empty());
+    assert!(shows_only_a_new_tab(&state));
     assert_eq!(state.detached.len(), 1);
     assert_eq!(state.tabs_of(window).tabs.len(), 1);
 }
@@ -96,7 +104,7 @@ fn keys_go_to_the_tabs_of_the_window_they_were_pressed_in() {
     let _ = update(&mut state, Message::In(window, Box::new(pressed)));
 
     assert_eq!(state.tabs_of(window).tabs.len(), 2);
-    assert!(state.tabs.tabs.is_empty());
+    assert!(shows_only_a_new_tab(&state));
 }
 
 #[test]
@@ -157,7 +165,7 @@ fn a_tab_let_go_outside_the_main_window_opens_a_window_where_it_was_dropped() {
         ),
     );
 
-    assert!(state.tabs.tabs.is_empty());
+    assert!(shows_only_a_new_tab(&state));
     assert_eq!(state.detached.len(), 1);
 }
 

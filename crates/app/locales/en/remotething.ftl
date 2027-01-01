@@ -2,7 +2,6 @@ app-title = Remotething
 
 tree-empty = No connections yet.
 
-tabs-empty = Double-click a connection to open it, press Ctrl+Shift+P to go to one by name, or Ctrl+Shift+T for recent ones.
 
 
 protocol-ssh = SSH
@@ -45,6 +44,7 @@ properties-error-port = The port must be a number from 1 to 65535.
 error-save = The connections file could not be saved:
 error-changed-elsewhere = Another running copy of the app changed the connections, and your last change does not fit them. The current connections are loaded now: please repeat the change.
 
+tree-local-terminal = Start a new local terminal
 tree-credentials = Credentials
 
 credentials-title = Credentials

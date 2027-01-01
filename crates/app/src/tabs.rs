@@ -190,6 +190,7 @@ impl State {
     ) -> Task<Message> {
         let id = self.new_id();
         let (title, content, task) = start(id, connection, context, recent);
+        self.leave_unused_launcher();
         self.tabs.push(Tab {
             id,
             title,
@@ -237,6 +238,7 @@ impl State {
             Page::Credentials => fl!("tree-credentials"),
             Page::Settings => fl!("tree-settings"),
         };
+        self.leave_unused_launcher();
         self.tabs.push(Tab {
             id,
             title,
@@ -268,6 +270,7 @@ impl State {
         };
         let id = self.new_id();
         let (title, content, task) = start_quick(id, &target, context);
+        self.leave_unused_launcher();
         self.tabs.push(Tab {
             id,
             title,
@@ -299,6 +302,16 @@ impl State {
             self.active = self.tabs.len() - 1;
         }
         iced::widget::operation::focus(launcher::SEARCH_INPUT)
+    }
+
+    /// A "New tab" that is the only tab and was not typed in makes room for what is opened.
+    fn leave_unused_launcher(&mut self) {
+        let [only] = self.tabs.as_slice() else {
+            return;
+        };
+        if matches!(&only.content, Content::Launcher(query) if query.trim().is_empty()) {
+            self.tabs.clear();
+        }
     }
 
     fn new_id(&mut self) -> u64 {
@@ -343,6 +356,7 @@ impl State {
 
     /// Puts a tab, moved from another window, at the end and brings it to the front.
     pub(crate) fn adopt(&mut self, tab: Tab) {
+        self.leave_unused_launcher();
         self.tabs.push(tab);
         self.active = self.tabs.len() - 1;
     }

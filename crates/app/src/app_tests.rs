@@ -948,7 +948,8 @@ fn a_nonsense_window_size_is_not_used() {
 fn credentials_and_settings_are_tabs_that_are_reused_and_closed_like_any_tab() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = state(&directory, ONE_CONNECTION);
-    let _ = state.tabs.open_launcher();
+    let id = state.store.connections[0].id.clone();
+    let _ = state.open(&id);
 
     tree(&mut state, tree::Message::CredentialsPressed);
     let _ = update(&mut state, Message::SettingsPressed);
@@ -1127,4 +1128,61 @@ fn a_report_of_no_theme_keeps_the_desktop_mode() {
             .extended_palette()
             .is_dark
     );
+}
+
+/// The titles of the tabs in the main window.
+fn tab_titles(state: &State) -> Vec<&str> {
+    state
+        .tabs
+        .tabs
+        .iter()
+        .map(|tab| tab.title.as_str())
+        .collect()
+}
+
+#[test]
+fn a_window_without_tabs_shows_a_new_tab_that_makes_room_for_what_is_opened() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory, ONE_CONNECTION);
+
+    let focus = state.fill_empty_window();
+    assert_eq!(focus.units(), 1, "the search field gets the keyboard");
+    assert_eq!(tab_titles(&state), [fl!("tabs-new")]);
+    assert_eq!(state.fill_empty_window().units(), 0);
+
+    tree(&mut state, tree::Message::CredentialsPressed);
+    assert_eq!(tab_titles(&state), [fl!("tree-credentials")]);
+
+    let _ = update(&mut state, Message::Tabs(tabs::Message::CloseRequested(0)));
+    assert_eq!(tab_titles(&state), [fl!("tabs-new")]);
+}
+
+#[test]
+fn a_new_tab_with_something_typed_stays() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory, ONE_CONNECTION);
+    let _ = state.fill_empty_window();
+    let id = state.tabs.tabs[0].id;
+    let typed = crate::launcher::Message::QueryChanged("ssh ops@".to_string());
+    let _ = update(
+        &mut state,
+        Message::Tabs(tabs::Message::Launcher(id, typed)),
+    );
+
+    tree(&mut state, tree::Message::CredentialsPressed);
+
+    assert_eq!(
+        tab_titles(&state),
+        [fl!("tabs-new"), fl!("tree-credentials")]
+    );
+}
+
+#[test]
+fn a_new_tab_that_comes_by_itself_leaves_the_keyboard_to_an_open_panel() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = state(&directory, ONE_CONNECTION);
+    state.properties_open = true;
+
+    assert_eq!(state.fill_empty_window().units(), 0);
+    assert_eq!(state.tabs.tabs.len(), 1);
 }

@@ -498,6 +498,21 @@ fn save(store: &Store, base: &Store, path: &std::path::Path) -> Result<Saved, St
 }
 
 impl State {
+    /// Opens "New tab" when the main window has no tabs, so there is always something to start
+    /// from.
+    pub(crate) fn fill_empty_window(&mut self) -> Task<Message> {
+        if !self.tabs.tabs.is_empty() {
+            return Task::none();
+        }
+        let focus = self.tabs.open_launcher().map(Message::Tabs);
+        // The keyboard stays with what is open over the tabs.
+        let is_covered = self.vault.is_some()
+            || self.menu.is_some()
+            || self.removal.is_some()
+            || self.properties_open;
+        if is_covered { Task::none() } else { focus }
+    }
+
     /// What fills the middle of the window: the tab in front, which may be a page.
     pub(crate) fn centre(&self) -> Centre {
         self.centre_in(&self.tabs)
@@ -539,6 +554,7 @@ impl State {
 
 pub fn update(state: &mut State, message: Message) -> Task<Message> {
     let task = handle(state, message);
+    let task = Task::batch([task, state.fill_empty_window()]);
     state.sync_motion();
     state.save_dragged_widths();
     task
