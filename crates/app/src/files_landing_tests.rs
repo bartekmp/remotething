@@ -68,8 +68,44 @@ async fn nothing_is_written_through_a_link() {
 
     let part = part_beside(&local);
     std::os::unix::fs::symlink(&elsewhere, &part).unwrap();
-    prepare(&part, false).await.unwrap();
-    assert!(!is_taken(&part));
+    for resume in [true, false] {
+        assert!(!prepare(&part, resume).await.unwrap());
+        assert!(part.symlink_metadata().unwrap().is_file());
+        fs::remove_file(&part).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &part).unwrap();
+    }
+    assert!(!elsewhere.exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_is_private_until_it_gets_its_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let directory = tempfile::tempdir().unwrap();
+    let usual = directory.path().join("usual");
+    fs::write(&usual, "").unwrap();
+    for replace in [false, true] {
+        let local = directory.path().join(format!("new-{replace}"));
+        let part = part_beside(&local);
+
+        prepare(&part, false).await.unwrap();
+        assert_eq!(mode(&part), 0o600);
+        land(&part, &local, replace).await.unwrap();
+
+        assert_eq!(mode(&local), mode(&usual));
+    }
+}
+
+#[tokio::test]
+async fn a_retry_carries_on_from_what_is_there() {
+    let (_directory, part, _local) = downloaded();
+
+    assert!(prepare(&part, true).await.unwrap());
+    assert_eq!(fs::read_to_string(&part).unwrap(), "new");
+
+    assert!(!prepare(&part, false).await.unwrap());
+    assert_eq!(fs::read_to_string(&part).unwrap(), "");
 }
 
 #[cfg(unix)]

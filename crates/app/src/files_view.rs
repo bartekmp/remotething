@@ -11,6 +11,7 @@ use crate::files_keys;
 use crate::files_menu_view;
 use crate::files_pane::{Listing, Message, Row, State, Status, format_size};
 use crate::files_preview_view;
+use crate::files_queueing::Asked;
 use crate::files_transfers_view;
 use crate::i18n::fl;
 use crate::icons;
@@ -235,9 +236,9 @@ fn pane(state: &State, focus: Option<bool>, room_for_details: bool) -> Element<'
         ),
         None if !state.pending_downloads.is_empty() => question(
             downloads_question(&state.pending_downloads),
-            Message::DownloadsReplace,
+            Message::DownloadsReplace(Asked::now(state)),
             fl!("files-replace-skip"),
-            Message::DownloadsSkip,
+            Message::DownloadsSkip(Asked::now(state)),
         ),
         None => view_status(&state.status),
     };

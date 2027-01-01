@@ -124,9 +124,39 @@ pub(crate) fn queue_downloads(
     start_ready(state)
 }
 
+/// The question about files that are there, as it was on the screen: an answer is about those
+/// files only. More may have come since, from a folder that took longer to list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// How many questions were answered before it.
+    number: u64,
+    /// How many files it was about, the oldest ones.
+    count: usize,
+}
+
+impl Asked {
+    /// The question to show now.
+    pub(crate) fn now(state: &State) -> Self {
+        Self {
+            number: state.downloads_answered,
+            count: state.pending_downloads.len(),
+        }
+    }
+}
+
+/// Takes out the files that an answer is about: none when that question was answered already.
+pub(crate) fn take_answered(state: &mut State, asked: Asked) -> Vec<(PathBuf, String)> {
+    if asked.number != state.downloads_answered {
+        return Vec::new();
+    }
+    state.downloads_answered += 1;
+    let count = asked.count.min(state.pending_downloads.len());
+    state.pending_downloads.drain(..count).collect()
+}
+
 /// "Replace" in the question about the files that are there.
-pub(crate) fn replace_downloads(state: &mut State) -> Task<Message> {
-    for (local, remote) in std::mem::take(&mut state.pending_downloads) {
+pub(crate) fn replace_downloads(state: &mut State, asked: Asked) -> Task<Message> {
+    for (local, remote) in take_answered(state, asked) {
         state.queue.add_replacing(local, remote);
     }
     start_ready(state)

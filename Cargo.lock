@@ -5182,6 +5182,7 @@ dependencies = [
  "anyhow",
  "arboard",
  "embed-resource",
+ "getrandom 0.4.4",
  "i18n-embed",
  "i18n-embed-fl",
  "iced",

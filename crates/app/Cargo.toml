@@ -88,6 +88,7 @@ rfd = "0.18"
 # Local clock time of clipboard entries.
 jiff = "1"
 tokio = { version = "1", features = ["fs", "rt", "sync", "time"] }
+getrandom = "0.4"
 remotething-core = { path = "../core" }
 remotething-secrets = { path = "../secrets" }
 rust-embed = "8"

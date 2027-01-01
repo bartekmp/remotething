@@ -9,7 +9,7 @@ use remotething_files::LocalFs;
 use super::*;
 use crate::files_menu::{self, Action};
 use crate::files_pane::{Message, Status, update};
-use crate::files_queueing::download_into;
+use crate::files_queueing::{Asked, download_into};
 use crate::transfer_queue::Direction;
 
 fn entry(name: &str, kind: EntryKind) -> Entry {
@@ -209,7 +209,8 @@ async fn files_that_exist_here_wait_for_an_answer_also_inside_folders() {
     assert_eq!(remotes(&state), [format!("{server}/logs/new.log")]);
     assert_eq!(state.pending_downloads.len(), 2);
 
-    let _ = update(&mut state, Message::DownloadsReplace);
+    let replace = Message::DownloadsReplace(Asked::now(&state));
+    let _ = update(&mut state, replace);
     assert_eq!(state.queue.jobs.len(), 3);
     assert!(state.queue.jobs[1].replace && state.queue.jobs[2].replace);
     assert!(!state.queue.jobs[0].replace);
@@ -222,10 +223,30 @@ async fn skipping_keeps_the_files_that_exist_here() {
     state.selected = vec![(format!("{server}/old.txt"), EntryKind::File)];
     let _ = download_into(&mut state, directory.path().join("here"));
 
-    let _ = update(&mut state, Message::DownloadsSkip);
+    let skip = Message::DownloadsSkip(Asked::now(&state));
+    let _ = update(&mut state, skip);
 
     assert!(state.queue.jobs.is_empty());
     assert!(state.pending_downloads.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_is_only_about_the_files_that_were_asked_about() {
+    let (directory, mut state, server) = disk();
+    let here = directory.path().join("here");
+    state.selected = vec![(format!("{server}/old.txt"), EntryKind::File)];
+    let _ = download_into(&mut state, here.clone());
+    let replace = || Message::DownloadsReplace(Asked::now(&state));
+    let (answer, again) = (replace(), replace());
+
+    // A folder is listed after the question was drawn and before the click arrives.
+    let late = vec![(here.join("logs/old.log"), format!("{server}/logs/old.log"))];
+    let _ = update(&mut state, Message::Expanded(Direction::Download, Ok(late)));
+    let _ = update(&mut state, answer);
+    let _ = update(&mut state, again);
+
+    assert_eq!(remotes(&state), [format!("{server}/old.txt")]);
+    assert_eq!(state.pending_downloads.len(), 1, "gets its own question");
 }
 
 #[tokio::test]

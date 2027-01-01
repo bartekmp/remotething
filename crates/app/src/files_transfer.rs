@@ -31,7 +31,7 @@ async fn download(
     resume: bool,
     report: OnProgress<'_>,
 ) -> Result<Transferred, String> {
-    files_landing::prepare(&place.part, resume).await?;
+    let resume = files_landing::prepare(&place.part, resume).await?;
     let transferred = files
         .download_tracked(remote, &place.part, resume, report)
         .await

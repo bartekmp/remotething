@@ -15,8 +15,8 @@ use crate::files_dual;
 use crate::files_menu::{self, Action, Menu};
 use crate::files_preview::{self, Preview};
 use crate::files_queueing::{
-    check_upload, download_into, queue_downloads, refresh, replace_downloads, start_download,
-    start_ready, start_upload,
+    Asked, check_upload, download_into, queue_downloads, refresh, replace_downloads,
+    start_download, start_ready, start_upload, take_answered,
 };
 use crate::i18n::fl;
 use crate::transfer_queue::{Direction, Queue};
@@ -78,6 +78,8 @@ pub struct State {
     pub(crate) pending_replace: Option<(PathBuf, String)>,
     /// Downloads waiting for a yes, because their local file exists: local file and remote path.
     pub(crate) pending_downloads: Vec<(PathBuf, String)>,
+    /// How many questions about those were answered.
+    pub(crate) downloads_answered: u64,
     /// The last problem or result, shown at the bottom.
     pub(crate) status: Option<Status>,
     /// How many problems were shown, so an old timer does not take away a newer one.
@@ -132,9 +134,9 @@ pub enum Message {
     ReplaceCancelled,
     DownloadPressed,
     /// "Replace" in the question about downloads whose files exist here.
-    DownloadsReplace,
+    DownloadsReplace(Asked),
     /// "Skip" in that question.
-    DownloadsSkip,
+    DownloadsSkip(Asked),
     UploadFolderPressed,
     /// A right-click on a row: its path and kind.
     MenuOpened(String, EntryKind),
@@ -271,6 +273,7 @@ impl State {
             column_drag: None,
             pending_replace: None,
             pending_downloads: Vec::new(),
+            downloads_answered: 0,
             status: None,
             problem_count: 0,
             other: None,
@@ -479,9 +482,9 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
         ),
         Message::DownloadFolderPicked(Some(destination)) => download_into(state, destination),
         Message::Expanded(Direction::Download, Ok(pairs)) => queue_downloads(state, pairs),
-        Message::DownloadsReplace => replace_downloads(state),
-        Message::DownloadsSkip => {
-            state.pending_downloads.clear();
+        Message::DownloadsReplace(asked) => replace_downloads(state, asked),
+        Message::DownloadsSkip(asked) => {
+            take_answered(state, asked);
             Task::none()
         }
         Message::Expanded(direction, Ok(pairs)) => {
