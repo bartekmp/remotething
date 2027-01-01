@@ -1,5 +1,7 @@
 //! What the file pane can tell about its tree and selection.
 
+use std::collections::HashSet;
+
 use remotething_files::{Entry, EntryKind};
 
 use crate::files_pane::{Listing, Row, State};
@@ -146,20 +148,35 @@ impl State {
         }
     }
 
-    /// A folder was read again: what is not in it any more is not selected either.
+    /// A folder was read again: what is not in it any more is not selected or unfolded either,
+    /// with everything that was inside.
     pub(crate) fn forget_missing(&mut self, folder: &str, entries: &[Entry]) {
+        let present: HashSet<String> = entries
+            .iter()
+            .map(|entry| remotething_files::join(folder, &entry.name))
+            .collect();
+        let is_gone = |path: &str| {
+            child_on_the_way(folder, path).is_some_and(|child| !present.contains(child))
+        };
+        self.expanded.retain(|path| !is_gone(path));
+        self.listings.retain(|path, _| !is_gone(path));
         let before = self.selected.len();
-        self.selected.retain(|(path, _)| {
-            remotething_files::parent(path).as_deref() != Some(folder)
-                || entries
-                    .iter()
-                    .any(|entry| remotething_files::join(folder, &entry.name) == *path)
-        });
+        self.selected.retain(|(path, _)| !is_gone(path));
         if self.selected.len() != before {
             // Its question may have been about those.
             self.menu = None;
         }
     }
+}
+
+/// The entry of `folder` that is `path` or leads to it, when `path` is under `folder`.
+fn child_on_the_way<'a>(folder: &str, path: &'a str) -> Option<&'a str> {
+    if !is_inside(path, folder) {
+        return None;
+    }
+    let start = folder.trim_end_matches('/').len() + 1;
+    let end = path[start..].find('/').map_or(path.len(), |at| start + at);
+    Some(&path[..end])
 }
 
 /// Whether `path` is somewhere under `folder`.

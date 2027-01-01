@@ -174,8 +174,8 @@ pub(crate) fn expand(
 pub(crate) fn refresh(state: &mut State) -> Task<Message> {
     let mut showing: Vec<String> = state.expanded.iter().cloned().collect();
     showing.push(state.root.clone());
-    state.listings.clear();
-    Task::batch(showing.iter().map(|folder| state.list(folder)))
+    state.listings.retain(|folder, _| showing.contains(folder));
+    Task::batch(showing.iter().map(|folder| state.list_again(folder)))
 }
 
 /// Starts the transfers that are next in line, as many as there is room for.

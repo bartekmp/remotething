@@ -167,7 +167,7 @@ fn a_problem_goes_away_after_a_while_but_a_newer_one_stays() {
 }
 
 #[test]
-fn a_finished_operation_clears_the_selection_and_forgets_the_old_listing() {
+fn a_finished_operation_clears_the_selection_and_keeps_the_list_until_the_new_one_comes() {
     let mut state = pane();
     state.selected = vec![("/home/ops/a".to_string(), EntryKind::File)];
     state.listings.insert(
@@ -178,5 +178,5 @@ fn a_finished_operation_clears_the_selection_and_forgets_the_old_listing() {
     let _ = done(&mut state, Ok("/home/ops".to_string()));
 
     assert!(state.selected.is_empty());
-    assert!(!state.listings.contains_key("/home/ops"));
+    assert!(state.listings.contains_key("/home/ops"));
 }
