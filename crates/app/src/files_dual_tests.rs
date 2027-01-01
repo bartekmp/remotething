@@ -86,7 +86,7 @@ async fn a_selected_local_folder_is_where_the_copy_lands() {
 }
 
 #[test]
-fn a_copy_never_replaces_a_local_file() {
+fn a_copy_asks_before_it_replaces_a_local_file() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("a.txt"), "mine").unwrap();
     let folder = directory.path().to_string_lossy().replace('\\', "/");
@@ -96,7 +96,7 @@ fn a_copy_never_replaces_a_local_file() {
     let _ = copy_to_local(&mut state);
 
     assert!(state.queue.jobs.is_empty());
-    assert!(matches!(&state.status, Some(Status::Failed(reason)) if reason.contains("a.txt")));
+    assert_eq!(state.pending_downloads.len(), 1);
 }
 
 #[tokio::test]

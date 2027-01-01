@@ -227,7 +227,18 @@ fn pane(state: &State, focus: Option<bool>, room_for_details: bool) -> Element<'
     };
 
     let status: Element<'_, Message> = match &state.pending_replace {
-        Some((_, remote)) => replace_question(remote),
+        Some((_, remote)) => question(
+            fl!("files-replace-question", file = remote.as_str()),
+            Message::ReplaceConfirmed,
+            fl!("files-replace-no"),
+            Message::ReplaceCancelled,
+        ),
+        None if !state.pending_downloads.is_empty() => question(
+            downloads_question(&state.pending_downloads),
+            Message::DownloadsReplace,
+            fl!("files-replace-skip"),
+            Message::DownloadsSkip,
+        ),
         None => view_status(&state.status),
     };
 
@@ -337,21 +348,34 @@ fn view_status(status: &Option<Status>) -> Element<'_, Message> {
     }
 }
 
-/// Asks before an upload replaces a file that is already there.
-fn replace_question(remote: &str) -> Element<'_, Message> {
+/// What to ask about downloads whose files exist here.
+fn downloads_question(pending: &[(std::path::PathBuf, String)]) -> String {
+    match pending {
+        [(local, _)] => fl!(
+            "files-download-replace-question",
+            file = local.display().to_string()
+        ),
+        many => fl!("files-download-replace-many-question", count = many.len()),
+    }
+}
+
+/// A question about replacing files, with "Replace" and a way out.
+fn question<'a>(
+    asked: String,
+    replace: Message,
+    other_label: String,
+    other: Message,
+) -> Element<'a, Message> {
     let buttons = row![
         button(text(fl!("files-replace-yes")).size(theme::TEXT_SMALL))
             .style(theme::danger)
-            .on_press(Message::ReplaceConfirmed),
-        button(text(fl!("files-replace-no")).size(theme::TEXT_SMALL))
+            .on_press(replace),
+        button(text(other_label).size(theme::TEXT_SMALL))
             .style(theme::pill)
-            .on_press(Message::ReplaceCancelled),
+            .on_press(other),
     ]
     .spacing(6);
-    column![
-        text(fl!("files-replace-question", file = remote)).size(theme::TEXT_SMALL),
-        buttons
-    ]
-    .spacing(6)
-    .into()
+    column![text(asked).size(theme::TEXT_SMALL), buttons]
+        .spacing(6)
+        .into()
 }

@@ -34,7 +34,6 @@ pub(crate) fn copy_to_local(state: &mut State) -> Task<Message> {
     let Some(other) = &state.other else {
         return Task::none();
     };
-    // A copy never replaces a local file silently.
     let folder = PathBuf::from(other.upload_folder());
     download_into(state, folder)
 }

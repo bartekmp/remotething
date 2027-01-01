@@ -34,8 +34,23 @@ pub(crate) struct Job {
     pub state: JobState,
     /// Whether to take up what an earlier try left behind instead of starting over.
     pub resume: bool,
+    /// Whether a download may take the place of a file that is there.
+    pub replace: bool,
+    /// The hidden file a download is written to until it is complete.
+    pub part: Option<PathBuf>,
     /// Stops the running transfer.
     handle: Option<Handle>,
+}
+
+impl Drop for Job {
+    /// What an unfinished download left behind is of no use without its job. After a
+    /// finished one there is nothing to remove. A running one goes on when its pane closes.
+    fn drop(&mut self) {
+        let is_running = matches!(self.state, JobState::Running(_));
+        if let (false, Some(part)) = (is_running, &self.part) {
+            let _ = std::fs::remove_file(part);
+        }
+    }
 }
 
 impl Job {
@@ -52,9 +67,22 @@ pub(crate) struct Queue {
 }
 
 impl Queue {
-    /// Puts a transfer at the end of the line and returns its id.
+    /// Puts a download in line that may replace the local file.
+    pub(crate) fn add_replacing(&mut self, local: PathBuf, remote: String) {
+        let id = self.add(Direction::Download, local, remote);
+        if let Some(job) = self.job_mut(id) {
+            job.replace = true;
+        }
+    }
+
+    /// Puts a transfer at the end of the line and returns its id. A download fails rather
+    /// than replace a local file.
     pub(crate) fn add(&mut self, direction: Direction, local: PathBuf, remote: String) -> u64 {
         self.next_id += 1;
+        let part = match direction {
+            Direction::Download => Some(crate::files_landing::part_beside(&local)),
+            Direction::Upload => None,
+        };
         self.jobs.push(Job {
             id: self.next_id,
             direction,
@@ -62,6 +90,8 @@ impl Queue {
             remote,
             state: JobState::Waiting,
             resume: false,
+            replace: false,
+            part,
             handle: None,
         });
         self.next_id

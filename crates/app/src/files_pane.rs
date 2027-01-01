@@ -15,7 +15,8 @@ use crate::files_dual;
 use crate::files_menu::{self, Action, Menu};
 use crate::files_preview::{self, Preview};
 use crate::files_queueing::{
-    check_upload, download_into, refresh, start_download, start_ready, start_upload,
+    check_upload, download_into, queue_downloads, refresh, replace_downloads, start_download,
+    start_ready, start_upload,
 };
 use crate::i18n::fl;
 use crate::transfer_queue::{Direction, Queue};
@@ -75,6 +76,8 @@ pub struct State {
     pub(crate) column_drag: Option<crate::files_columns::Drag>,
     /// An upload waiting for a yes, because its remote file exists: local file and remote path.
     pub(crate) pending_replace: Option<(PathBuf, String)>,
+    /// Downloads waiting for a yes, because their local file exists: local file and remote path.
+    pub(crate) pending_downloads: Vec<(PathBuf, String)>,
     /// The last problem or result, shown at the bottom.
     pub(crate) status: Option<Status>,
     /// How many problems were shown, so an old timer does not take away a newer one.
@@ -128,6 +131,10 @@ pub enum Message {
     /// "Cancel" in the question about overwriting.
     ReplaceCancelled,
     DownloadPressed,
+    /// "Replace" in the question about downloads whose files exist here.
+    DownloadsReplace,
+    /// "Skip" in that question.
+    DownloadsSkip,
     UploadFolderPressed,
     /// A right-click on a row: its path and kind.
     MenuOpened(String, EntryKind),
@@ -263,6 +270,7 @@ impl State {
             columns: crate::files_columns::Widths::saved(),
             column_drag: None,
             pending_replace: None,
+            pending_downloads: Vec::new(),
             status: None,
             problem_count: 0,
             other: None,
@@ -470,6 +478,12 @@ pub fn update(state: &mut State, message: Message) -> (Task<Message>, Option<Eve
             Message::UploadPicked,
         ),
         Message::DownloadFolderPicked(Some(destination)) => download_into(state, destination),
+        Message::Expanded(Direction::Download, Ok(pairs)) => queue_downloads(state, pairs),
+        Message::DownloadsReplace => replace_downloads(state),
+        Message::DownloadsSkip => {
+            state.pending_downloads.clear();
+            Task::none()
+        }
         Message::Expanded(direction, Ok(pairs)) => {
             for (local, remote) in pairs {
                 state.queue.add(direction, local, remote);

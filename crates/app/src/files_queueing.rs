@@ -9,6 +9,7 @@ use iced::Task;
 use remotething_files::EntryKind;
 
 use crate::files_folders;
+use crate::files_landing;
 use crate::files_menu::name_of;
 use crate::files_pane::{Message, State};
 use crate::files_transfer;
@@ -50,13 +51,14 @@ pub(crate) fn start_upload(state: &mut State, local: PathBuf) -> Task<Message> {
     start_ready(state)
 }
 
-/// Puts a download of the selected file in the queue.
+/// Puts a download of the selected file in the queue. The file dialog has asked about replacing
+/// a file that is there.
 pub(crate) fn start_download(state: &mut State, local: PathBuf) -> Task<Message> {
     let Some(remote) = state.selected_file().map(str::to_string) else {
         return Task::none();
     };
     state.status = None;
-    state.queue.add(Direction::Download, local, remote);
+    state.queue.add_replacing(local, remote);
     start_ready(state)
 }
 
@@ -77,17 +79,16 @@ pub(crate) fn download_into(state: &mut State, destination: PathBuf) -> Task<Mes
 
     state.status = None;
     let mut tasks = Vec::new();
+    let mut downloads = Vec::new();
     let mut names = HashSet::new();
     let mut skipped = Vec::new();
     for (remote, kind) in selected {
         let name = name_of(&remote).to_string();
         let local = destination.join(&name);
         // Two folders can hold files of the same name, and neither may replace the other.
-        let is_taken = !names.insert(name.clone());
-        let is_folder = kind == EntryKind::Folder;
-        if is_taken || (!is_folder && local.exists()) {
+        if !names.insert(name.clone()) {
             skipped.push(name);
-        } else if is_folder {
+        } else if kind == EntryKind::Folder {
             let files = Arc::clone(&files);
             tasks.push(expand(Direction::Download, async move {
                 let found = files
@@ -97,15 +98,38 @@ pub(crate) fn download_into(state: &mut State, destination: PathBuf) -> Task<Mes
                 files_folders::downloads(&remote, &local, &found)
             }));
         } else {
-            state.queue.add(Direction::Download, local, remote);
+            downloads.push((local, remote));
         }
     }
-    tasks.push(start_ready(state));
+    tasks.push(queue_downloads(state, downloads));
     if !skipped.is_empty() {
         let names = skipped.join(", ");
         tasks.push(state.show_problem(fl!("files-download-exists", names = names)));
     }
     Task::batch(tasks)
+}
+
+/// Queues the downloads whose place is free. The others wait for the user's answer.
+pub(crate) fn queue_downloads(
+    state: &mut State,
+    downloads: Vec<(PathBuf, String)>,
+) -> Task<Message> {
+    for (local, remote) in downloads {
+        if files_landing::is_taken(&local) {
+            state.pending_downloads.push((local, remote));
+        } else {
+            state.queue.add(Direction::Download, local, remote);
+        }
+    }
+    start_ready(state)
+}
+
+/// "Replace" in the question about the files that are there.
+pub(crate) fn replace_downloads(state: &mut State) -> Task<Message> {
+    for (local, remote) in std::mem::take(&mut state.pending_downloads) {
+        state.queue.add_replacing(local, remote);
+    }
+    start_ready(state)
 }
 
 /// Waits for the files a folder stands for, then hands them over as `Message::Expanded`.

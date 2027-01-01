@@ -5176,7 +5176,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remotething"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -5209,7 +5209,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-capture"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "jpeg-encoder",
  "png",
@@ -5219,7 +5219,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-core"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5230,7 +5230,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-files"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "async-trait",
  "nfs3_client",
@@ -5247,7 +5247,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-rdp"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "ironrdp-blocking",
  "ironrdp-cliprdr",
@@ -5269,7 +5269,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-remote"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "portable-pty",
  "rand 0.10.5",
@@ -5282,7 +5282,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-secrets"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "apple-native-keyring-store",
  "argon2",
@@ -5301,7 +5301,7 @@ dependencies = [
 
 [[package]]
 name = "remotething-vnc"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "remotething-secrets",
  "tempfile",
@@ -8130,7 +8130,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "tempfile",
 ]

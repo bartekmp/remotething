@@ -32,6 +32,7 @@ mod files_columns;
 mod files_dual;
 mod files_folders;
 mod files_keys;
+mod files_landing;
 mod files_menu;
 mod files_menu_view;
 mod files_pane;

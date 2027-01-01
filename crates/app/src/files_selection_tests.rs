@@ -10,6 +10,7 @@ use super::*;
 use crate::files_menu::{self, Action};
 use crate::files_pane::{Message, Status, update};
 use crate::files_queueing::download_into;
+use crate::transfer_queue::Direction;
 
 fn entry(name: &str, kind: EntryKind) -> Entry {
     Entry {
@@ -168,23 +169,78 @@ async fn deleting_takes_the_contents_before_the_folder_and_goes_on_after_a_failu
     assert!(problem.unwrap().contains("kept"));
 }
 
-#[tokio::test]
-async fn a_download_of_several_rows_never_replaces_a_file() {
+/// A pane on this disk's files, with a folder `server` to download from and `here` to save in.
+fn disk() -> (tempfile::TempDir, State, String) {
     let directory = tempfile::tempdir().unwrap();
-    std::fs::write(directory.path().join("old.txt"), "mine").unwrap();
+    let server = directory.path().join("server");
+    std::fs::create_dir_all(server.join("logs")).unwrap();
+    std::fs::create_dir_all(directory.path().join("here/logs")).unwrap();
+    for name in ["old.txt", "logs/new.log", "logs/old.log"] {
+        std::fs::write(server.join(name), "theirs").unwrap();
+    }
+    for name in ["old.txt", "logs/old.log"] {
+        std::fs::write(directory.path().join("here").join(name), "mine").unwrap();
+    }
     let mut state = State::empty();
     state.files = Some(Arc::new(LocalFs));
-    state.selected = ["/srv/a/same.txt", "/srv/b/same.txt", "/srv/old.txt"]
+    let server = text_path(&server);
+    (directory, state, server)
+}
+
+fn remotes(state: &State) -> Vec<&str> {
+    let jobs = state.queue.jobs.iter();
+    jobs.map(|job| job.remote.as_str()).collect()
+}
+
+#[tokio::test]
+async fn files_that_exist_here_wait_for_an_answer_also_inside_folders() {
+    let (directory, mut state, server) = disk();
+    let here = directory.path().join("here");
+    state.selected = vec![(format!("{server}/old.txt"), EntryKind::File)];
+    let _ = download_into(&mut state, here.clone());
+
+    // What the folder `logs` turns into once it is listed.
+    let in_logs = ["new.log", "old.log"].map(|name| {
+        let local = here.join("logs").join(name);
+        (local, format!("{server}/logs/{name}"))
+    });
+    let expanded = Message::Expanded(Direction::Download, Ok(in_logs.to_vec()));
+    let _ = update(&mut state, expanded);
+    assert_eq!(remotes(&state), [format!("{server}/logs/new.log")]);
+    assert_eq!(state.pending_downloads.len(), 2);
+
+    let _ = update(&mut state, Message::DownloadsReplace);
+    assert_eq!(state.queue.jobs.len(), 3);
+    assert!(state.queue.jobs[1].replace && state.queue.jobs[2].replace);
+    assert!(!state.queue.jobs[0].replace);
+    assert!(state.pending_downloads.is_empty());
+}
+
+#[tokio::test]
+async fn skipping_keeps_the_files_that_exist_here() {
+    let (directory, mut state, server) = disk();
+    state.selected = vec![(format!("{server}/old.txt"), EntryKind::File)];
+    let _ = download_into(&mut state, directory.path().join("here"));
+
+    let _ = update(&mut state, Message::DownloadsSkip);
+
+    assert!(state.queue.jobs.is_empty());
+    assert!(state.pending_downloads.is_empty());
+}
+
+#[tokio::test]
+async fn two_selected_files_of_one_name_do_not_replace_each_other() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut state = State::empty();
+    state.files = Some(Arc::new(LocalFs));
+    state.selected = ["/srv/a/same.txt", "/srv/b/same.txt"]
         .map(|path| (path.to_string(), EntryKind::File))
         .to_vec();
 
     let _ = download_into(&mut state, directory.path().to_path_buf());
 
-    let queued: Vec<_> = state.queue.jobs.iter().map(|job| &job.remote).collect();
-    assert_eq!(queued, ["/srv/a/same.txt"]);
-    assert!(
-        matches!(&state.status, Some(Status::Failed(reason)) if reason.contains("same.txt, old.txt"))
-    );
+    assert_eq!(remotes(&state), ["/srv/a/same.txt"]);
+    assert!(matches!(&state.status, Some(Status::Failed(reason)) if reason.contains("same.txt")));
 }
 
 #[test]
